@@ -221,7 +221,9 @@ export const GET: RequestHandler = async (event) => {
 		},
 		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
 	);
-	if (Buffer.byteLength(JSON.stringify(result), 'utf8') > MAX_PACKAGE_BYTES)
-		error(413, 'Werk ist zu groß');
-	return json(result);
+	const response = json(result);
+	const bytes = response.headers.get('content-length')!;
+	if (Number(bytes) > MAX_PACKAGE_BYTES) error(413, 'Werk ist zu groß');
+	response.headers.set('x-akribos-package-bytes', bytes);
+	return response;
 };
