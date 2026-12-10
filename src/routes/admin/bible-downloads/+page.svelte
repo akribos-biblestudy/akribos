@@ -123,11 +123,13 @@
 								<div class="mt-3 flex flex-wrap gap-2">
 									<a
 										class="inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 transition hover:border-accent-400 hover:text-accent-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-accent-600 dark:hover:text-accent-300"
+										download
 										href="/admin/bible-downloads/{encodeURIComponent(bible.id)}"
 										><Icon name="download" class="size-4" />Sicherung herunterladen</a
 									>
 									<a
 										class="inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 transition hover:border-accent-400 hover:text-accent-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-600 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:border-accent-600 dark:hover:text-accent-300"
+										download
 										href="/admin/bible-downloads/{encodeURIComponent(bible.id)}?format=usx"
 										><Icon name="download" class="size-4" />USX herunterladen</a
 									>

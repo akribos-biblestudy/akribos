@@ -26,10 +26,12 @@
 					</div>
 					<a
 						class="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white"
+						download
 						href="/downloads/{encodeURIComponent(bible.id)}">Akribos-JSON</a
 					>
 					<a
 						class="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium dark:border-stone-700"
+						download
 						href="/downloads/{encodeURIComponent(bible.id)}?format=usx">USX herunterladen</a
 					>
 				</li>

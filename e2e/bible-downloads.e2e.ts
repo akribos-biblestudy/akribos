@@ -22,7 +22,7 @@ test('public Bible downloads require a grant and admin routes remain private', a
 				process.env.DATABASE_URL ?? 'postgres://strongs:strongs@localhost:5432/strongs'
 			)
 	);
-	const id = `DOWNLOAD-TEST-${randomUUID()}`;
+	const id = `DOWNLOAD.TEST-${randomUUID()}`;
 	const email = `download-${randomUUID()}@example.com`;
 	const adminContext = await browser.newContext({ baseURL: 'http://localhost:4173' });
 	try {
@@ -70,6 +70,11 @@ test('public Bible downloads require a grant and admin routes remain private', a
 		expect((await admin.request.get(`/admin/bible-downloads/${id}`)).status()).toBe(200);
 		await admin.goto('/admin/bible-downloads');
 		const entry = admin.locator('li').filter({ hasText: id });
+		const [usx] = await Promise.all([
+			admin.waitForEvent('download', { timeout: 5000 }),
+			entry.getByRole('link', { name: 'USX herunterladen' }).click()
+		]);
+		expect(usx.suggestedFilename()).toMatch(/-usx\.zip$/);
 		await admin.setViewportSize({ width: 390, height: 844 });
 		await expect(entry.getByLabel(/Ich bestätige/)).toBeVisible();
 		expect(
@@ -83,6 +88,16 @@ test('public Bible downloads require a grant and admin routes remain private', a
 		await expect(entry).toContainText('Öffentlicher Download freigegeben');
 		expect((await page.request.get(`/downloads/${id}`)).status()).toBe(200);
 		expect((await page.request.get(`/downloads/${id}?format=usx`)).status()).toBe(200);
+		await page.goto('/downloads');
+		const [publicUsx] = await Promise.all([
+			page.waitForEvent('download', { timeout: 5000 }),
+			page
+				.getByRole('listitem')
+				.filter({ hasText: id })
+				.getByRole('link', { name: 'USX herunterladen' })
+				.click()
+		]);
+		expect(publicUsx.suggestedFilename()).toMatch(/-usx\.zip$/);
 		await entry.getByRole('button', { name: 'Freigabe aufheben' }).click();
 		expect((await page.request.get(`/downloads/${id}`)).status()).toBe(404);
 		await entry.getByLabel(/Ich bestätige/).check();
