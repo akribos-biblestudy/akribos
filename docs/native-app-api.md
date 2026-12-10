@@ -325,6 +325,11 @@ wird erst bei erneutem Kontakt erkennbar. Für Rechteinhaber, die etwas anderes
 verlangen, muss die Offline-Freigabe ausgeschaltet bleiben. Diese Schnittstelle
 legt keine allgemeine Lizenzdauer fest.
 
+Beide Paketendpunkte liefern bei Erfolg `x-akribos-package-bytes` mit der
+exakten UTF-8-Länge des unkomprimierten JSON-Bodys. Der Header bleibt auch
+bei HTTP-Kompression als Bezugsgröße für bereits entpackte Bytes gültig.
+Kataloge und Fehlerantworten enthalten ihn nicht.
+
 ## Offline-Lexika (Version 2, getrennt)
 
 `GET /api/app/offline/v2/lexicons` liefert `{version: 2, owner, resources}` für aktuell lesbare, ausdrücklich offline freigegebene Lexika. `GET /api/app/offline/v2/lexicons/{id}` liefert `{version: 2, owner, resource, entries}`. Jeder Artikel enthält `strong`, `language`, `lemma`, `transliteration`, `pronunciation`, `definitionHtml`, `derivationHtml`, `kjvDefinitionHtml`, `germanTranslation` und `seeAlso`. Die Einträge sind nach Strong-ID sortiert. `owner` ist die aktuelle Konto-ID oder `null` für Gäste.

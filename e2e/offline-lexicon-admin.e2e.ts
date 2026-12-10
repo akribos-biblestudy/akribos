@@ -61,6 +61,9 @@ test('an administrator can grant and revoke offline access to a lexicon', async 
 		).toBeVisible();
 		const packageResponse = await page.request.get(path, { headers });
 		expect(packageResponse.status()).toBe(200);
+		expect(Number(packageResponse.headers()['x-akribos-package-bytes'])).toBe(
+			(await packageResponse.body()).length
+		);
 		expect(await packageResponse.json()).toMatchObject({
 			version: 2,
 			resource: { id: resourceId, kind: 'lexicon' },

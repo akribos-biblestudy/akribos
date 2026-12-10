@@ -324,6 +324,11 @@ Multipart-Anfragen senden den tatsächlichen Server-Origin und bleiben durch den
 CSRF-Schutz geprüft. Binäre Dokumentdownloads und Anlagen behalten ihre bestehenden Endpunkte.
 Protokoll und Prüfungen stehen in `docs/native-app-api.md`.
 
+Erfolgreiche native Offline-Paketabrufe (V1-Werke und V2-Lexika) geben die exakte
+UTF-8-Länge ihres unkomprimierten JSON-Bodys als `x-akribos-package-bytes` zurück.
+Die App verwendet diese Länge für den Fortschritt auch bei HTTP-Kompression.
+Lizenz-, Sitzungs- und Cache-Grenzen gelten weiterhin für den gesamten Abruf.
+
 Android-App-Links verwenden `static/.well-known/assetlinks.json`: ausschließlich die öffentliche
 SHA-256-Zertifikatskennung der tatsächlich ausgelieferten APK und deren Paket-ID, niemals den
 Signierschlüssel. Die Datei muss unter `https://akribos.de/.well-known/assetlinks.json` als JSON ohne
