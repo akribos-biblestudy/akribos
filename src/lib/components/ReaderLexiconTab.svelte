@@ -82,6 +82,7 @@
 		referenceHref: (reference: VerseRef) => string;
 	} = $props();
 
+	let viewport: HTMLElement;
 	let study = $state<StudyPayload | null>(null);
 	let loading = $state(false);
 	let loadError = $state(false);
@@ -184,6 +185,11 @@
 		}
 	}
 
+	function changePage(offset: number): void {
+		page += offset;
+		viewport?.scrollTo({ top: 0, behavior: 'instant' });
+	}
+
 	function filterBook(book: number): void {
 		activeBook = activeBook === book ? null : book;
 		page = 1;
@@ -198,6 +204,7 @@
 </script>
 
 <section
+	bind:this={viewport}
 	class="lexicon-tab"
 	aria-label="Lexikoneintrag in {resourceTitle}"
 	aria-live="polite"
@@ -381,7 +388,7 @@
 									type="button"
 									aria-label="Vorherige Fundstellenseite"
 									disabled={page <= 1 || loading}
-									onclick={() => (page -= 1)}
+									onclick={() => changePage(-1)}
 								>
 									<Icon name="chevron-left" class="size-4" />
 								</button>
@@ -390,7 +397,7 @@
 									type="button"
 									aria-label="Nächste Fundstellenseite"
 									disabled={page >= study.occurrences.pageCount || loading}
-									onclick={() => (page += 1)}
+									onclick={() => changePage(1)}
 								>
 									<Icon name="chevron-right" class="size-4" />
 								</button>
