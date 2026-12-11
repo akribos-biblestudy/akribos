@@ -451,6 +451,56 @@ test('a reference shows the chapter in parallel columns', async ({ page }) => {
 	await expect(page.locator('.flow-verse.highlighted').first()).toBeVisible();
 });
 
+test('the current verse has a gutter rail from its number line to its last text line', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 430, height: 800 });
+	const examples = [
+		{ reference: '1Chr16,2', key: '13:16:2', startsMidline: false },
+		{ reference: 'Joh3,17', key: '43:3:17', startsMidline: true }
+	];
+	for (const { reference, key, startsMidline } of examples) {
+		await test.step(reference, async () => {
+			await page.goto(
+				`/${reference}?layout=single&tab=1.1:SEEDDE:A:${reference}&active=1.1&focus=1`
+			);
+			const verse = page.locator(`[data-verse-key="${key}"]`);
+			const rail = page.locator(`[data-current-verse-rail="${key}"]`);
+			await expect(verse).toHaveAttribute('aria-current', 'location');
+			await expect(verse).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+			await expect(rail).toBeVisible();
+			await expect(rail).toHaveCSS('width', '3px');
+			await page.evaluate(() => document.fonts.ready);
+			await expect
+				.poll(() =>
+					verse.evaluate((element) => {
+						const chapter = element.closest('.flow-chapter')!;
+						const gutter = chapter.getBoundingClientRect().left;
+						const textStart = gutter + parseFloat(getComputedStyle(chapter).paddingLeft);
+						const number = element.querySelector('.verse-number')!.getBoundingClientRect();
+						const bar = chapter.querySelector('[data-current-verse-rail]')!.getBoundingClientRect();
+						const text = element.querySelectorAll('.verse-text')[1]!;
+						const lastLine = [...text.getClientRects()].filter((rect) => rect.width > 0).at(-1)!;
+						return {
+							startsMidline: number.left - textStart > 20,
+							inGutter: bar.left > gutter && bar.right < textStart,
+							startsOnNumberLine: bar.top >= number.top - 2 && bar.top < number.bottom,
+							endsOnLastLine: Math.abs(bar.bottom - lastLine.bottom) <= 2,
+							spansMultipleLines: bar.height > number.height
+						};
+					})
+				)
+				.toEqual({
+					startsMidline,
+					inGutter: true,
+					startsOnNumberLine: true,
+					endsOnLastLine: true,
+					spansMultipleLines: true
+				});
+		});
+	}
+});
+
 test('the full Strong occurrence page is usable on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/G25');
