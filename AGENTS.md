@@ -646,6 +646,10 @@ gilt nur die Quellkachel als Gruppe. Mehrere Lexika werden nie zu einem Eintrag 
 
 Wichtige Scroll-Invarianten:
 
+- Der aktuelle Vers trägt `aria-current="location"`. Seine Dekoration liegt am Spaltenanfang und
+  reicht von der ersten bis zur letzten Textzeile, auch wenn ein Vers sich eine Zeile mit einem
+  Nachbarvers teilt. Sie verwendet dieselbe layoutneutrale Zeichenebene wie die gespeicherten
+  Markierungen.
 - Wenn in der ersten sichtbaren Textzeile nur noch das Ende eines vorher begonnenen Verses steht,
   bestimmt der erste auf derselben Zeile neu beginnende Vers die Lesestelle. `firstVisibleVerse()`
   prüft dafür die tatsächlichen Inline-Fragmente aus `getClientRects()`; eine gemeinsame Bounding-Box

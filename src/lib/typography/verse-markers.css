@@ -23,3 +23,11 @@
 .dark [data-verse-marker-layer] > span {
 	background-color: var(--marker-dark);
 }
+
+[data-current-verse-rail] {
+	--marker-light: var(--color-accent-600);
+	--marker-dark: var(--color-accent-400);
+	inset-inline-start: 0.5rem;
+	inline-size: 3px;
+	border-radius: 3px;
+}

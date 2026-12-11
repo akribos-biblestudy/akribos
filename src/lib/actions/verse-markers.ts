@@ -179,6 +179,21 @@ export const paintVerseMarkers: Action<HTMLElement> = (node) => {
 		for (const [verse, byColor] of partials) {
 			for (const [color, rects] of byColor) append(color, rects, verse, 'partial');
 		}
+		for (const verse of node.querySelectorAll<HTMLElement>(
+			'[data-verse-key][aria-current="location"]'
+		)) {
+			const lines = [...verse.querySelectorAll('.verse-text')].flatMap((text) =>
+				[...text.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
+			);
+			if (!lines.length) continue;
+			const top = Math.min(...lines.map((rect) => rect.top));
+			const bottom = Math.max(...lines.map((rect) => rect.bottom));
+			const rail = document.createElement('span');
+			rail.dataset.currentVerseRail = verse.dataset.verseKey!;
+			rail.style.top = `${top - origin.top - 1}px`;
+			rail.style.height = `${bottom - top}px`;
+			bands.append(rail);
+		}
 		const ready = bands.hasChildNodes();
 		layer.replaceChildren(bands);
 		node.classList.toggle('verse-markers-ready', ready);
@@ -198,7 +213,7 @@ export const paintVerseMarkers: Action<HTMLElement> = (node) => {
 		subtree: true,
 		childList: true,
 		characterData: true,
-		attributeFilter: ['data-verse-marker', 'data-verse-marker-run']
+		attributeFilter: ['aria-current', 'data-verse-marker', 'data-verse-marker-run']
 	});
 	document.fonts?.addEventListener('loadingdone', schedule);
 	schedule();

@@ -2845,6 +2845,7 @@
 									{/if}
 									{#each columnStream?.chapters ?? [] as stream (`${stream.reference.book}:${stream.reference.chapter}`)}
 										{@const firstVerse = firstCellVerse(stream, column.bibleCellIndex)}
+										{@const activeReference = column.activeTab.reference}
 										<section
 											class="flow-chapter"
 											class:scripture={column.resource.kind === 'bible'}
@@ -2878,6 +2879,12 @@
 														partialHighlightsByKey.get(
 															`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}:${column.resource.id}`
 														) ?? []}
+													{@const isCurrentVerse =
+														stream.reference.book === activeReference.book &&
+														stream.reference.chapter === activeReference.chapter &&
+														activeReference.verse !== undefined &&
+														cell.verse <= activeReference.verse &&
+														(cell.verseEnd ?? cell.verse) >= activeReference.verse}
 													<p
 														class="flow-verse"
 														class:has-line-break={hasVerseLineBreak(cell.segments)}
@@ -2898,12 +2905,8 @@
 														id={columnIndex === 0
 															? `${stream.shortBookName}${stream.reference.chapter}_${cell.verse}`
 															: undefined}
-														class:highlighted={stream.reference.book ===
-															column.activeTab.reference.book &&
-															stream.reference.chapter === column.activeTab.reference.chapter &&
-															column.activeTab.reference.verse !== undefined &&
-															cell.verse <= column.activeTab.reference.verse &&
-															(cell.verseEnd ?? cell.verse) >= column.activeTab.reference.verse}
+														class:highlighted={isCurrentVerse}
+														aria-current={isCurrentVerse ? 'location' : undefined}
 														class:has-highlight={mark?.color}
 														data-verse-marker={mark?.color}
 														style:--saved-marker-color={mark?.color}
@@ -3661,11 +3664,6 @@
 		color: var(--color-accent-300);
 	}
 
-	.flow-verse.highlighted {
-		--reference-background: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
-		background-color: var(--reference-background);
-	}
-
 	/* Keep the static highlight visible before the browser can paint the wrapped stroke. */
 	.flow-verse.has-highlight {
 		background-color: var(--saved-marker-color);
@@ -3673,7 +3671,7 @@
 	}
 
 	:global(.verse-markers-ready) .flow-verse.has-highlight {
-		background-color: var(--reference-background, transparent);
+		background-color: transparent;
 		color: inherit;
 	}
 
