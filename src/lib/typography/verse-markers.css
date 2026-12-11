@@ -1,0 +1,25 @@
+.verse-markers-ready {
+	position: relative;
+}
+
+/* The layer is first in paint order. Keep the text above it without nesting the
+   existing footnote popups in a separate stacking context. */
+.verse-markers-ready > :is(.flow-verse, ol) {
+	position: relative;
+}
+
+[data-verse-marker-layer] {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	user-select: none;
+}
+
+[data-verse-marker-layer] > span {
+	position: absolute;
+	background-color: var(--marker-light);
+}
+
+.dark [data-verse-marker-layer] > span {
+	background-color: var(--marker-dark);
+}

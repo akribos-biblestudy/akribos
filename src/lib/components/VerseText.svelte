@@ -115,8 +115,10 @@
 
 {#snippet chunk(item: DisplayChunk)}
 	{#if item.kind === 'text'}
-		{#if item.color}<span class="partial-highlight" style:background-color={item.color}
-				>{item.text}</span
+		{#if item.color}<span
+				class="partial-highlight"
+				data-verse-marker-run={item.color}
+				style:--saved-marker-color={item.color}>{item.text}</span
 			>{:else}{item.text}{/if}
 	{:else if item.kind === 'br'}
 		<br />
@@ -129,13 +131,18 @@
 			data-strong={item.segment.strong}
 			data-strongs={item.segment.strongs?.join(' ')}
 			title={item.segment.morph ?? undefined}
-			style:background-color={item.color}
+			data-verse-marker-run={item.color}
+			style:--saved-marker-color={item.color}
 			onclick={() =>
 				onStrongClick?.(item.segment.strong, item.segment.text, wordPositions.get(item.segment)!)}
 			>{item.segment.text}</button
 		>
 	{:else if item.kind === 'em'}
-		<em class:has-highlight={item.color} style:background-color={item.color}>{item.text}</em>
+		<em
+			class:has-highlight={item.color}
+			data-verse-marker-run={item.color}
+			style:--saved-marker-color={item.color}>{item.text}</em
+		>
 	{:else if item.kind === 'note'}
 		{#if !isHiddenAssignmentNote(item.segment)}
 			{@const assignmentWord = assignmentWords.get(item.segment)}
@@ -205,7 +212,8 @@
 
 	.strong.active,
 	.strong:global(.strong-hover) {
-		background-color: color-mix(in oklab, var(--color-accent-500) 22%, transparent);
+		--strong-background: color-mix(in oklab, var(--color-accent-500) 22%, transparent);
+		background-color: var(--strong-background);
 		border-radius: 0.2rem;
 	}
 
@@ -221,16 +229,19 @@
 		font-variant-caps: small-caps;
 	}
 
-	/* A translation-specific highlight, painted directly on the run of text it covers rather than the
-	   whole `.flow-verse`, which is what a whole-verse highlight still uses. The highlighter palette is
-	   made of light pastel backgrounds, so the text on top must stay dark ink in both themes — it must
-	   not follow the dark-mode body text color, which would turn light-on-light and unreadable. */
+	/* The static fallback uses pastel backgrounds while the chapter paint layer is unavailable. */
 	.partial-highlight,
 	.strong.has-highlight,
 	em.has-highlight {
-		/* Rounded whitespace-only spans pinch into narrow pills between words; square adjacent runs keep
-		   one continuous, level highlighter stroke across the complete selected phrase. */
+		background-color: var(--saved-marker-color);
 		border-radius: 0;
 		color: oklch(0.28 0.02 90);
+	}
+
+	:global(.verse-markers-ready) .partial-highlight,
+	:global(.verse-markers-ready) .strong.has-highlight,
+	:global(.verse-markers-ready) em.has-highlight {
+		background-color: var(--strong-background, transparent);
+		color: inherit;
 	}
 </style>
