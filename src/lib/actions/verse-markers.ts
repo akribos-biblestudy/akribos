@@ -4,41 +4,55 @@ import '$lib/typography/verse-markers.css';
 type Line = { left: number; top: number; right: number; bottom: number };
 
 function mergeLineFragments(fragments: readonly Line[]): Line[] {
-	const lines: Line[] = [];
+	const rows: Line[][] = [];
 	const center = (rect: Line) => (rect.top + rect.bottom) / 2;
-	const sorted = [...fragments].sort((a, b) =>
-		Math.abs(center(a) - center(b)) < 4 ? a.left - b.left : center(a) - center(b)
-	);
-	for (const rect of sorted) {
-		const previous = lines.at(-1);
+	// Group vertically before sorting left to right. A superscript can sit above the rest of
+	// its row, but still needs to join the surrounding text at its horizontal position.
+	for (const rect of [...fragments].sort((a, b) => center(a) - center(b))) {
+		const row = rows.at(-1);
+		const first = row?.[0];
 		if (
-			previous &&
-			Math.abs(center(previous) - center(rect)) < (previous.bottom - previous.top) * 0.45 &&
-			rect.left <= previous.right + 0.75
+			row &&
+			first &&
+			center(rect) - center(first) <
+				Math.max(first.bottom - first.top, rect.bottom - rect.top) * 0.45
 		) {
-			previous.right = Math.max(previous.right, rect.right);
-			previous.top = Math.min(previous.top, rect.top);
-			previous.bottom = Math.max(previous.bottom, rect.bottom);
+			row.push(rect);
 		} else {
-			lines.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+			rows.push([rect]);
 		}
 	}
-	return lines;
+	return rows.flatMap((row) => {
+		const runs: Line[] = [];
+		for (const rect of row.sort((a, b) => a.left - b.left)) {
+			const previous = runs.at(-1);
+			if (previous && rect.left <= previous.right + 0.75) {
+				previous.right = Math.max(previous.right, rect.right);
+				previous.top = Math.min(previous.top, rect.top);
+				previous.bottom = Math.max(previous.bottom, rect.bottom);
+			} else {
+				runs.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+			}
+		}
+		return runs;
+	});
+}
+
+function visibleRects(range: Range): DOMRect[] {
+	return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
 }
 
 function textRects(root: HTMLElement, range: Range): DOMRect[] {
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 		acceptNode: (text) =>
-			text.parentElement?.closest('.footnote-marker, .footnote-popup')
+			text.parentElement?.closest('.footnote-popup')
 				? NodeFilter.FILTER_REJECT
 				: NodeFilter.FILTER_ACCEPT
 	});
 	const fragments: DOMRect[] = [];
 	for (let text = walker.nextNode(); text; text = walker.nextNode()) {
 		range.selectNodeContents(text);
-		for (const rect of range.getClientRects()) {
-			if (rect.width > 0 && rect.height > 0) fragments.push(rect);
-		}
+		fragments.push(...visibleRects(range));
 	}
 	return fragments;
 }
@@ -141,14 +155,26 @@ export const paintVerseMarkers: Action<HTMLElement> = (node) => {
 			const rects = (texts.length ? texts : [verse]).flatMap((text) => textRects(text, range));
 			append(verse.dataset.verseMarker!, rects, verse, 'verse');
 		}
+		let previousRun: HTMLElement | undefined;
 		for (const run of node.querySelectorAll<HTMLElement>('[data-verse-marker-run]')) {
 			const verse = run.closest('[data-verse-key], [data-reference]') ?? node;
 			const byColor = partials.get(verse) ?? new Map<string, Line[]>();
 			const color = run.dataset.verseMarkerRun!;
 			const rects = byColor.get(color) ?? [];
+			if (
+				run.classList.contains('footnote-marker') &&
+				previousRun?.dataset.verseMarkerRun === color &&
+				verse.contains(previousRun)
+			) {
+				// Imported spaces before a footnote still connect it to its marked word.
+				range.setStartAfter(previousRun);
+				range.setEndBefore(run);
+				if (/^[\s\u2060]+$/u.test(range.toString())) rects.push(...visibleRects(range));
+			}
 			rects.push(...textRects(run, range));
 			byColor.set(color, rects);
 			partials.set(verse, byColor);
+			previousRun = run;
 		}
 		for (const [verse, byColor] of partials) {
 			for (const [color, rects] of byColor) append(color, rects, verse, 'partial');
@@ -163,7 +189,8 @@ export const paintVerseMarkers: Action<HTMLElement> = (node) => {
 	}
 
 	const resize = new ResizeObserver(schedule);
-	resize.observe(node);
+	// Prepending a chapter increases this chapter's top padding without resizing its content.
+	resize.observe(node, { box: 'border-box' });
 	const changes = new MutationObserver((records) => {
 		if (records.some(({ target }) => !layer.contains(target))) schedule();
 	});

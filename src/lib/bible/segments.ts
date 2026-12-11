@@ -272,14 +272,13 @@ export function initHighlightCursor(wordOffset = 0): HighlightCursor {
 
 /**
  * Rendering-only view of a verse's segments, split at word boundaries so a `HighlightRange` can paint
- * part of a plain-text or emphasis run without touching a tagged word, footnote or line break — those
- * stay whole tokens, matching how a highlight's word indices are counted.
+ * part of a plain-text or emphasis run. Tagged words and footnote markers remain whole tokens.
  */
 export type DisplayChunk =
 	| { kind: 'text'; text: string; color: string | null }
 	| { kind: 'w'; segment: WordSegment; color: string | null }
 	| { kind: 'em'; text: string; color: string | null }
-	| { kind: 'note'; segment: NoteSegment }
+	| { kind: 'note'; segment: NoteSegment; color: string | null }
 	| { kind: 'br' }
 	| { kind: 'wj' | 'nd'; children: DisplayChunk[] };
 
@@ -365,7 +364,8 @@ export function highlightSegment(
 		);
 	}
 
-	if (segment.kind === 'note') return [{ kind: 'note', segment }];
+	if (segment.kind === 'note')
+		return [{ kind: 'note', segment, color: colorAt(cursor.word, ranges) }];
 
 	if (segment.kind === 'br') {
 		cursor.open = false;

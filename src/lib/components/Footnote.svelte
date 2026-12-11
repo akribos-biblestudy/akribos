@@ -10,10 +10,12 @@
 
 	let {
 		marker,
-		text
+		text,
+		highlightColor = null
 	}: {
 		marker: string;
 		text: string;
+		highlightColor?: string | null;
 	} = $props();
 
 	let open = $state(false);
@@ -76,6 +78,8 @@
 	bind:this={trigger}
 	type="button"
 	class="footnote-marker"
+	data-verse-marker-run={highlightColor}
+	style:--saved-marker-color={highlightColor}
 	aria-label={t('verse.footnote', { marker: marker || '*' })}
 	aria-haspopup="dialog"
 	aria-expanded={open}
@@ -112,7 +116,16 @@
 		text-decoration: underline;
 	}
 
-	:global(.dark) .footnote-marker {
+	.footnote-marker[data-verse-marker-run] {
+		background-color: var(--saved-marker-color);
+	}
+
+	:global(.verse-markers-ready) .footnote-marker[data-verse-marker-run] {
+		background-color: transparent;
+	}
+
+	:global(.dark) .footnote-marker:not([data-verse-marker-run]),
+	:global(.dark .verse-markers-ready) .footnote-marker {
 		color: var(--color-accent-300);
 	}
 

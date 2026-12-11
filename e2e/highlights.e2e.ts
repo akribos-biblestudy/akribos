@@ -131,6 +131,77 @@ test('picking the active colour again clears the verse', async ({ page }) => {
 	await expect(markerStrokes(page, 'SEEDDE', JOHN_17)).toHaveCount(0);
 });
 
+test('a whole-verse stroke continues behind the raised footnote marker', async ({ page }) => {
+	await page.setViewportSize({ width: 1200, height: 750 });
+	await register(page, uniqueEmail());
+	await page.goto('/Joh3?layout=single&tab=1.1:SEEDDE:A:Joh3&active=1.1&focus=1');
+	await openVerseMenu(page, 'SEEDDE', JOHN_16);
+	await swatches(page).first().click();
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_16).first()).toBeVisible();
+
+	const star = verse(page, 'SEEDDE', JOHN_16).locator('.footnote-marker');
+	await expect(star).toHaveText('*');
+	await expect
+		.poll(() =>
+			star.evaluate((element) => {
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				const glyph = range.getBoundingClientRect();
+				const x = glyph.left + glyph.width / 2;
+				const y = glyph.top + glyph.height * 0.4;
+				const context = document.createElement('canvas').getContext('2d')!;
+				const strokes = element
+					.closest('.flow-chapter')!
+					.querySelectorAll<HTMLElement>('[data-marker-verse="43:3:16"]');
+				return [...strokes].some((stroke) => {
+					const box = stroke.getBoundingClientRect();
+					const path = new Path2D(stroke.style.clipPath.slice(6, -2));
+					return context.isPointInPath(path, x - box.left, y - box.top);
+				});
+			})
+		)
+		.toBe(true);
+	await star.click();
+	await expect(page.getByRole('note')).toContainText('so sehr');
+});
+
+test('a verse stroke follows the text when the previous chapter is prepended', async ({ page }) => {
+	const verseKey = '1:2:1';
+	await page.setViewportSize({ width: 900, height: 300 });
+	await register(page, uniqueEmail());
+	await page.goto('/1Mo2?layout=single&tab=1.1:SEEDDE:A:1Mo2&active=1.1&focus=1');
+	await openVerseMenu(page, 'SEEDDE', verseKey);
+	await swatches(page).first().click();
+	await expect(markerStrokes(page, 'SEEDDE', verseKey).first()).toBeVisible();
+	await page.reload();
+
+	const column = page.locator('.flow-column[data-resource-id="SEEDDE"]');
+	const chapter = column.locator('[data-chapter-key="1:2"]');
+	const offset = () =>
+		verse(page, 'SEEDDE', verseKey).evaluate((element) => {
+			const lead = element.querySelector('.verse-text')!;
+			const text = document.createTreeWalker(lead, NodeFilter.SHOW_TEXT).nextNode()!;
+			const range = document.createRange();
+			range.selectNodeContents(text);
+			const stroke = element
+				.closest('.flow-chapter')!
+				.querySelector('[data-marker-verse="1:2:1"]')!;
+			return range.getBoundingClientRect().top - stroke.getBoundingClientRect().top;
+		});
+	await expect(markerStrokes(page, 'SEEDDE', verseKey).first()).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	await expect(chapter).toHaveCSS('padding-top', '16.8px');
+	await expect.poll(offset).toBeCloseTo(0, 1);
+	// Reproduce just the chapter insertion, without a scroll or a font load triggering a repaint.
+	await chapter.evaluate((element) => {
+		const previous = document.createElement('section');
+		previous.className = element.className;
+		element.before(previous);
+	});
+	await expect(chapter).toHaveCSS('padding-top', '24px');
+	await expect.poll(offset).toBeCloseTo(0, 1);
+});
+
 test('selecting verse text marks nothing and leaves the browser its own selection', async ({
 	page
 }) => {
@@ -156,6 +227,7 @@ test('selecting verse text marks nothing and leaves the browser its own selectio
 });
 
 test('a stored word range is still painted, in its own translation only', async ({ page }) => {
+	await page.setViewportSize({ width: 1200, height: 750 });
 	const email = uniqueEmail();
 	await register(page, email);
 	const userId = await accountId(email);
@@ -167,18 +239,20 @@ test('a stored word range is still painted, in its own translation only', async 
 			.values({ userId, color: '#123456' })
 			.returning();
 
-		// "er seinen" in SEEDDE's rendering of verse 16 — the shape a word selection used to write.
-		await db.insert(verseHighlights).values({
+		// "geliebt" and "er seinen" are separate ranges, even though they share a color.
+		const highlight = {
 			userId,
 			styleId: style!.id,
 			bookId: 43,
 			chapter: 3,
 			verse: 16,
 			endVerse: 16,
-			resourceId: 'SEEDDE',
-			startWord: 9,
-			endWord: 10
-		});
+			resourceId: 'SEEDDE'
+		};
+		await db.insert(verseHighlights).values([
+			{ ...highlight, startWord: 6, endWord: 6 },
+			{ ...highlight, startWord: 9, endWord: 10 }
+		]);
 	} finally {
 		await client.end();
 	}
@@ -186,9 +260,13 @@ test('a stored word range is still painted, in its own translation only', async 
 	await page.goto('/Joh3');
 	const marked = markedRuns(page, 'SEEDDE', JOHN_16);
 	await expect(marked.first()).toHaveAttribute('data-verse-marker-run', '#123456');
-	await expect(markerStrokes(page, 'SEEDDE', JOHN_16, 'partial').first()).toBeVisible();
+	await expect(verse(page, 'SEEDDE', JOHN_16).locator('.footnote-marker')).toHaveAttribute(
+		'data-verse-marker-run',
+		'#123456'
+	);
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_16, 'partial')).toHaveCount(2);
 	expect(await marked.evaluateAll((els) => els.map((el) => el.textContent).join(''))).toBe(
-		'er seinen'
+		'geliebter seinen'
 	);
 	await expect(markedRuns(page, 'SEEDPLAIN', JOHN_16)).toHaveCount(0);
 	await expect(markerStrokes(page, 'SEEDPLAIN', JOHN_16, 'partial')).toHaveCount(0);

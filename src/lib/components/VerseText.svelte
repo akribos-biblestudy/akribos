@@ -148,6 +148,7 @@
 			{@const assignmentWord = assignmentWords.get(item.segment)}
 			&#8288;<Footnote
 				marker={item.segment.marker}
+				highlightColor={item.color}
 				text={assignmentWord
 					? strongAssignmentMessage(assignmentWord, activeStrong)
 					: item.segment.text}
