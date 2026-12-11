@@ -272,8 +272,8 @@ describe('highlightSegments', () => {
 		expect(chunks).toEqual([{ kind: 'text', text: 'schuf', color: '#ff0' }]);
 	});
 
-	it('never colours a footnote or a line break', () => {
-		const ranges: HighlightRange[] = [{ start: 0, end: 5, color: '#ff0' }];
+	it('colours the footnote marker of its marked word without consuming a word index', () => {
+		const ranges: HighlightRange[] = [{ start: 0, end: 0, color: '#ff0' }];
 		const cursor = initHighlightCursor();
 		const chunks = highlightSegments(
 			['eins', { kind: 'note', marker: '1', text: 'x' }, { kind: 'br' }, 'zwei'],
@@ -282,9 +282,9 @@ describe('highlightSegments', () => {
 		);
 		expect(chunks).toEqual([
 			{ kind: 'text', text: 'eins', color: '#ff0' },
-			{ kind: 'note', segment: { kind: 'note', marker: '1', text: 'x' } },
+			{ kind: 'note', segment: { kind: 'note', marker: '1', text: 'x' }, color: '#ff0' },
 			{ kind: 'br' },
-			{ kind: 'text', text: 'zwei', color: '#ff0' }
+			{ kind: 'text', text: 'zwei', color: null }
 		]);
 	});
 });
