@@ -65,6 +65,18 @@ function markerStrokes(
 	);
 }
 
+/** Geometry-only scenarios can feed the painter directly without registering an account. */
+async function paintTestVerse(page: Page, verseKey: string): Promise<Locator> {
+	const element = verse(page, 'SEEDDE', verseKey);
+	const chapter = page
+		.locator('.flow-column[data-resource-id="SEEDDE"] .flow-chapter')
+		.filter({ has: page.locator(`[data-verse-key="${verseKey}"]`) });
+	await expect(chapter.locator('[data-verse-marker-layer]')).toBeAttached();
+	await element.evaluate((marked) => marked.setAttribute('data-verse-marker', '#FFF1C6'));
+	await expect(markerStrokes(page, 'SEEDDE', verseKey).first()).toBeVisible();
+	return element;
+}
+
 const swatches = (page: Page): Locator => page.locator('.swatches .swatch');
 
 /** Opens a verse's own menu, the only place a colour can be picked. */
@@ -133,13 +145,10 @@ test('picking the active colour again clears the verse', async ({ page }) => {
 
 test('a whole-verse stroke continues behind the raised footnote marker', async ({ page }) => {
 	await page.setViewportSize({ width: 1200, height: 750 });
-	await register(page, uniqueEmail());
 	await page.goto('/Joh3?layout=single&tab=1.1:SEEDDE:A:Joh3&active=1.1&focus=1');
-	await openVerseMenu(page, 'SEEDDE', JOHN_16);
-	await swatches(page).first().click();
-	await expect(markerStrokes(page, 'SEEDDE', JOHN_16).first()).toBeVisible();
 
-	const star = verse(page, 'SEEDDE', JOHN_16).locator('.footnote-marker');
+	const markedVerse = await paintTestVerse(page, JOHN_16);
+	const star = markedVerse.locator('.footnote-marker');
 	await expect(star).toHaveText('*');
 	await expect
 		.poll(() =>
@@ -168,17 +177,13 @@ test('a whole-verse stroke continues behind the raised footnote marker', async (
 test('a verse stroke follows the text when the previous chapter is prepended', async ({ page }) => {
 	const verseKey = '1:2:1';
 	await page.setViewportSize({ width: 900, height: 300 });
-	await register(page, uniqueEmail());
 	await page.goto('/1Mo2?layout=single&tab=1.1:SEEDDE:A:1Mo2&active=1.1&focus=1');
-	await openVerseMenu(page, 'SEEDDE', verseKey);
-	await swatches(page).first().click();
-	await expect(markerStrokes(page, 'SEEDDE', verseKey).first()).toBeVisible();
-	await page.reload();
+	const markedVerse = await paintTestVerse(page, verseKey);
 
 	const column = page.locator('.flow-column[data-resource-id="SEEDDE"]');
 	const chapter = column.locator('[data-chapter-key="1:2"]');
 	const offset = () =>
-		verse(page, 'SEEDDE', verseKey).evaluate((element) => {
+		markedVerse.evaluate((element) => {
 			const lead = element.querySelector('.verse-text')!;
 			const text = document.createTreeWalker(lead, NodeFilter.SHOW_TEXT).nextNode()!;
 			const range = document.createRange();
@@ -188,7 +193,6 @@ test('a verse stroke follows the text when the previous chapter is prepended', a
 				.querySelector('[data-marker-verse="1:2:1"]')!;
 			return range.getBoundingClientRect().top - stroke.getBoundingClientRect().top;
 		});
-	await expect(markerStrokes(page, 'SEEDDE', verseKey).first()).toBeVisible();
 	await page.evaluate(() => document.fonts.ready);
 	await expect(chapter).toHaveCSS('padding-top', '16.8px');
 	await expect.poll(offset).toBeCloseTo(0, 1);
