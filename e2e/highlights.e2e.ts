@@ -25,7 +25,6 @@ function uniqueEmail(): string {
 const PASSWORD = 'ein-sicheres-passwort';
 const JOHN_16 = '43:3:16';
 const JOHN_17 = '43:3:17';
-const FIRST_SWATCH_COLOR = 'rgb(255, 241, 198)';
 
 async function register(page: Page, email: string): Promise<void> {
 	await registerWithPassword(page, email, PASSWORD, 'E2E');
@@ -53,6 +52,17 @@ function verse(page: Page, resourceId: string, verseKey: string): Locator {
 function markedRuns(page: Page, resourceId: string, verseKey: string): Locator {
 	const scope = `.flow-column[data-resource-id="${resourceId}"] [data-verse-key="${verseKey}"]`;
 	return page.locator(`${scope} .partial-highlight, ${scope} .has-highlight`);
+}
+
+function markerStrokes(
+	page: Page,
+	resourceId: string,
+	verseKey: string,
+	kind: 'verse' | 'partial' = 'verse'
+): Locator {
+	return page.locator(
+		`.flow-column[data-resource-id="${resourceId}"] [data-verse-marker-layer] > span[data-marker-kind="${kind}"][data-marker-verse="${verseKey}"]`
+	);
 }
 
 const swatches = (page: Page): Locator => page.locator('.swatches .swatch');
@@ -84,12 +94,24 @@ test('the verse menu highlights a verse in every translation', async ({ page }) 
 	await swatches(page).first().click();
 
 	// Verse 17 is one both fixture translations contain, so the colour has to show in both.
-	await expect(verse(page, 'SEEDDE', JOHN_17)).toHaveCSS('background-color', FIRST_SWATCH_COLOR);
-	await expect(verse(page, 'SEEDPLAIN', JOHN_17)).toHaveCSS('background-color', FIRST_SWATCH_COLOR);
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_17).first()).toHaveCSS('clip-path', /^path\(/);
+	await expect(markerStrokes(page, 'SEEDPLAIN', JOHN_17).first()).toHaveCSS('clip-path', /^path\(/);
 
 	// Survives a reload, not just the optimistic UI update.
 	await page.reload();
-	await expect(verse(page, 'SEEDDE', JOHN_17)).toHaveCSS('background-color', FIRST_SWATCH_COLOR);
+	const strokes = markerStrokes(page, 'SEEDDE', JOHN_17);
+	await expect(strokes.first()).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	const widths = () =>
+		strokes.evaluateAll((bands) => bands.map((band) => band.getBoundingClientRect().width));
+	const desktopWidths = await widths();
+	await page.setViewportSize({ width: 390, height: 850 });
+	await expect
+		.poll(async () => {
+			const mobileWidths = await widths();
+			return mobileWidths.length > 0 && mobileWidths.join(',') !== desktopWidths.join(',');
+		})
+		.toBe(true);
 });
 
 test('picking the active colour again clears the verse', async ({ page }) => {
@@ -98,21 +120,15 @@ test('picking the active colour again clears the verse', async ({ page }) => {
 	await page.goto('/Joh3');
 	await openVerseMenu(page, 'SEEDDE', JOHN_17);
 	await swatches(page).first().click();
-	await expect(verse(page, 'SEEDDE', JOHN_17)).toHaveCSS('background-color', FIRST_SWATCH_COLOR);
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_17).first()).toBeVisible();
 
 	await openVerseMenu(page, 'SEEDDE', JOHN_17);
 	await expect(swatches(page).first()).toHaveAttribute('aria-checked', 'true');
 	await swatches(page).first().click();
 
-	await expect(verse(page, 'SEEDDE', JOHN_17)).not.toHaveCSS(
-		'background-color',
-		FIRST_SWATCH_COLOR
-	);
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_17)).toHaveCount(0);
 	await page.reload();
-	await expect(verse(page, 'SEEDDE', JOHN_17)).not.toHaveCSS(
-		'background-color',
-		FIRST_SWATCH_COLOR
-	);
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_17)).toHaveCount(0);
 });
 
 test('selecting verse text marks nothing and leaves the browser its own selection', async ({
@@ -169,11 +185,13 @@ test('a stored word range is still painted, in its own translation only', async 
 
 	await page.goto('/Joh3');
 	const marked = markedRuns(page, 'SEEDDE', JOHN_16);
-	await expect(marked.first()).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+	await expect(marked.first()).toHaveAttribute('data-verse-marker-run', '#123456');
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_16, 'partial').first()).toBeVisible();
 	expect(await marked.evaluateAll((els) => els.map((el) => el.textContent).join(''))).toBe(
 		'er seinen'
 	);
 	await expect(markedRuns(page, 'SEEDPLAIN', JOHN_16)).toHaveCount(0);
+	await expect(markerStrokes(page, 'SEEDPLAIN', JOHN_16, 'partial')).toHaveCount(0);
 });
 
 test('a stored section spanning two verses is still painted across both', async ({ page }) => {
@@ -237,7 +255,7 @@ function lightness(color: string): number {
 	return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
-test('highlighted text stays dark, readable ink in dark mode, not the light body text color', async ({
+test('marker fills follow the color scheme while verse text retains the theme ink', async ({
 	page
 }) => {
 	const email = uniqueEmail();
@@ -273,18 +291,20 @@ test('highlighted text stays dark, readable ink in dark mode, not the light body
 	await page.goto('/Joh3');
 	const marked = markedRuns(page, 'SEEDDE', JOHN_16).first();
 	const wholeVerse = verse(page, 'SEEDDE', JOHN_17);
-	await expect(marked).toBeVisible();
+	const partialStroke = markerStrokes(page, 'SEEDDE', JOHN_16, 'partial').first();
+	const wholeStroke = markerStrokes(page, 'SEEDDE', JOHN_17).first();
+	await expect(partialStroke).toHaveCSS('background-color', /rgba\(.+, 0\.69\)/);
+	await expect(wholeStroke).toHaveCSS('background-color', /rgba\(.+, 0\.69\)/);
 
 	await page.getByRole('button', { name: 'Dunkles Design' }).click();
 
-	// The dark-mode body text color is light; a highlighted run must not inherit it, since the
-	// highlighter palette stays light pastel backgrounds in every theme.
+	await expect(partialStroke).toHaveCSS('background-color', /rgba\(.+, 0\.39\)/);
+	await expect(wholeStroke).toHaveCSS('background-color', /rgba\(.+, 0\.39\)/);
 	const bodyColor = await page.evaluate(() => getComputedStyle(document.body).color);
 	expect(lightness(bodyColor)).toBeGreaterThan(0.7);
-
-	expect(lightness(await marked.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(0.4);
-	expect(lightness(await wholeVerse.evaluate((el) => getComputedStyle(el).color))).toBeLessThan(
-		0.4
+	expect(lightness(await marked.evaluate((el) => getComputedStyle(el).color))).toBeGreaterThan(0.7);
+	expect(lightness(await wholeVerse.evaluate((el) => getComputedStyle(el).color))).toBeGreaterThan(
+		0.7
 	);
 });
 
@@ -317,8 +337,10 @@ test('a whole-verse highlight created before sections existed keeps applying to 
 	}
 
 	await page.goto('/Joh3');
-	await expect(verse(page, 'SEEDDE', JOHN_17)).toHaveCSS('background-color', 'rgb(18, 52, 86)');
-	await expect(verse(page, 'SEEDPLAIN', JOHN_17)).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+	await expect(verse(page, 'SEEDDE', JOHN_17)).toHaveAttribute('data-verse-marker', '#123456');
+	await expect(verse(page, 'SEEDPLAIN', JOHN_17)).toHaveAttribute('data-verse-marker', '#123456');
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_17).first()).toBeVisible();
+	await expect(markerStrokes(page, 'SEEDPLAIN', JOHN_17).first()).toBeVisible();
 
 	await page.screenshot({
 		path: 'docs/screenshots/issue-128-legacy-highlight-all-columns.png'

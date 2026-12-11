@@ -44,6 +44,7 @@
 	import { renderCommentaryHtml } from '$lib/bible/commentary-html';
 	import { readerContentLinks } from '$lib/actions/reader-content-links';
 	import { strongHover } from '$lib/actions/strong-hover';
+	import { paintVerseMarkers } from '$lib/actions/verse-markers';
 	import { chapterWindow } from '$lib/reader/chapter-window';
 	import { t } from '$lib/i18n';
 	import Icon from '$lib/components/Icon.svelte';
@@ -2848,6 +2849,7 @@
 											class="flow-chapter"
 											class:scripture={column.resource.kind === 'bible'}
 											data-chapter-key={`${stream.reference.book}:${stream.reference.chapter}`}
+											use:paintVerseMarkers
 										>
 											{#if stream.reference.chapter === 1 && !stream.chapter.empty}
 												<h2
@@ -2903,7 +2905,8 @@
 															cell.verse <= column.activeTab.reference.verse &&
 															(cell.verseEnd ?? cell.verse) >= column.activeTab.reference.verse}
 														class:has-highlight={mark?.color}
-														style:background-color={mark?.color}
+														data-verse-marker={mark?.color}
+														style:--saved-marker-color={mark?.color}
 													>
 														<span class="verse-lead">
 															{#if cell.verse === firstVerse}
@@ -3659,13 +3662,19 @@
 	}
 
 	.flow-verse.highlighted {
-		background-color: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
+		--reference-background: color-mix(in oklab, var(--color-accent-500) 12%, transparent);
+		background-color: var(--reference-background);
 	}
 
-	/* A whole-verse highlight paints a light pastel background regardless of theme, so its text must
-	   stay dark ink rather than follow the dark-mode body color, which would turn light-on-light. */
+	/* Keep the static highlight visible before the browser can paint the wrapped stroke. */
 	.flow-verse.has-highlight {
+		background-color: var(--saved-marker-color);
 		color: oklch(0.28 0.02 90);
+	}
+
+	:global(.verse-markers-ready) .flow-verse.has-highlight {
+		background-color: var(--reference-background, transparent);
+		color: inherit;
 	}
 
 	.flow-reference {

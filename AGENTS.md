@@ -800,6 +800,11 @@ Auswahl den kompletten Vers ab, behandelt der Reader sie wie den bisherigen Vers
 der Server in `setVerseHighlight()`, der eine Auswahl nie ungeprüft persistiert. `VerseText.svelte`
 erhält dafür optional `highlights` (Bereiche mit Farbe) und `wordOffset`; letzteres hält den
 Wortindex über `splitVerseLead()`s Aufteilung in Vers-Anfang und -Rest hinweg konsistent.
+`paintVerseMarkers` zeichnet aus den Browser-Textrechtecken des Bibeltexts pro markiertem Bereich
+und tatsächlich umgebrochener Zeile einen Strich. Die separate Dekoration lässt Klicks und Textauswahl
+durch. Kopiertext und Wortindizes greifen direkt auf das Text-Markup zu. Größen-, Schrift- und
+Markierungsänderungen lösen eine Neuberechnung aus. Bis zur Berechnung und bei deaktiviertem
+JavaScript zeigt der Browser statische Farbflächen.
 Auf Touch-Geräten darf das Auswahlmenü weder den Fokus übernehmen noch die native Browserauswahl
 löschen: Die Auswahlgriffe bleiben dadurch verstellbar, und jedes weitere `selectionchange`
 aktualisiert denselben Menüzustand auf den verlängerten oder verkürzten Wortbereich. Bei einer

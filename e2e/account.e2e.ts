@@ -358,11 +358,11 @@ test('a signed-in reader can highlight a verse with a colour and clear it', asyn
 	expect((await highlighted).ok()).toBe(true);
 
 	const verse = page.locator('[data-verse-key="43:3:16"]').first();
-	await expect(verse).toHaveCSS('background-color', 'rgb(255, 241, 198)');
+	await expect(verse).toHaveAttribute('data-verse-marker', '#FFF1C6');
 
 	// The colour survives a reload, not just the optimistic UI update.
 	await page.reload();
-	await expect(verse).toHaveCSS('background-color', 'rgb(255, 241, 198)');
+	await expect(verse).toHaveAttribute('data-verse-marker', '#FFF1C6');
 
 	// The account links to a complete list for this colour, and the same data is available through
 	// the personal API using the style id from that link.
@@ -394,10 +394,10 @@ test('a signed-in reader can highlight a verse with a colour and clear it', asyn
 	);
 	await swatches.first().click();
 	expect((await cleared).ok()).toBe(true);
-	await expect(verse).not.toHaveCSS('background-color', 'rgb(255, 241, 198)');
+	await expect(verse).not.toHaveAttribute('data-verse-marker');
 
 	await page.reload();
-	await expect(verse).not.toHaveCSS('background-color', 'rgb(255, 241, 198)');
+	await expect(verse).not.toHaveAttribute('data-verse-marker');
 });
 
 test('the verse menu ticks and unticks an existing list', async ({ page }) => {
