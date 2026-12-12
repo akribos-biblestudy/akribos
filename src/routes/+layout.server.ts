@@ -1,6 +1,5 @@
 import { getDb } from '$lib/server/db';
 import { listSavedReaderWorkspaces } from '$lib/server/repositories/saved-reader-workspaces';
-import { listBibles } from '$lib/server/repositories/resources';
 import { workspaceColumns, writeWorkspaceCompatibilityCookies } from '$lib/server/reader-workspace';
 import { resolveReaderWorkspaceContext } from '$lib/server/reader-workspace-context';
 import {
@@ -18,7 +17,7 @@ import type { ReadableResource } from '$lib/server/repositories/resources';
 /**
  * Data every page needs: the available translations and the reader's column selection.
  *
- * Resources are cached in the process, so this costs no query on most requests.
+ * Reuse the request's permission-filtered resources for the Bible list and the reader.
  */
 export async function load({ cookies, locals, url }) {
 	// The embedded editor has no Reader. In particular, do not resolve a saved
@@ -31,7 +30,7 @@ export async function load({ cookies, locals, url }) {
 			activeSavedWorkspaceId: null,
 			activeSavedWorkspaceVersion: null,
 			activeSavedWorkspaceContentVersion: null,
-			bibles: [] as Awaited<ReturnType<typeof listBibles>>,
+			bibles: [] as ReadableResource[],
 			defaultBibleId: null,
 			copyReferencePosition: locals.user?.copyReferencePosition ?? 'before',
 			copyIncludeSource: locals.user?.copyIncludeSource ?? false,
@@ -48,16 +47,16 @@ export async function load({ cookies, locals, url }) {
 	if (cookies.get('analytics-consent') !== undefined)
 		cookies.delete('analytics-consent', { path: '/' });
 	const db = getDb();
-	const bibles = await listBibles(db, locals.user?.id);
-	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
-		? locals.user!.defaultBibleId
-		: null;
 	const context = await resolveReaderWorkspaceContext({ cookies, locals });
 	const {
 		resources: readerResources,
 		workspace,
 		awaitingInitialViewport: initializeReaderWorkspace
 	} = context;
+	const bibles = readerResources.filter((resource) => resource.kind === 'bible');
+	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
+		? locals.user!.defaultBibleId
+		: null;
 	const columns = workspaceColumns(workspace);
 	if (!locals.localReader && !initializeReaderWorkspace)
 		writeWorkspaceCompatibilityCookies(cookies, workspace);

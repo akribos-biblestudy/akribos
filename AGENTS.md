@@ -530,6 +530,10 @@ deren Ergebnisse werden erst bei Aktivierung geladen. Inline-Verweise in Komment
 verwenden denselben kontextuellen Linkmechanismus wie der normale Kommentartext.
 
 Jede aktive Ressource wird in einer eigenen `.flow-column` innerhalb ihrer `.reader-tile` gerendert.
+Die Werkauswahl startet beim Ersetzen und Hinzufügen mit der Kategorie des aktiven Werks der
+aufrufenden Kachel. Eine leere Kachel verwendet die erste verfügbare Kategorie. Die Suche wird
+bei jedem Öffnen zurückgesetzt.
+
 Jeder aktive Tab besitzt in `columnStreams` seinen eigenen Kapitelstream; die REST-Nachladung verlangt
 deshalb immer `?resource=<id>` und liefert nie wieder einen globalen Mehrspaltenstrom. DOM-Schlüssel sind
 `book:chapter` beziehungsweise für Verse `book:chapter:verse`. `flowColumns` enthält nur die
@@ -1556,6 +1560,11 @@ sichtbar, bleiben alle sichtbaren Kapitel und je ein Nachbarkapitel erhalten. En
 Fensters bewahrt den sichtbaren Pixelanker; vorherige Kapitel werden beim Zurückscrollen erneut geladen.
 Zusätzlich zu aktiven Tabs bleiben höchstens acht inaktive Kapitelstreams nach letzter Nutzung im Cache.
 Ein verdrängter Tab behält seine gespeicherte Stelle und seinen Verlauf, lädt seinen Text aber erneut.
+Pro Kachel behält `ReaderTabContent` zusätzlich höchstens den zuletzt verlassenen Tab als
+abgetrennten DOM-Teilbaum. Nur der aktive Inhalt steht im Dokument, damit Versanker, Kopieren
+und Textsuche eindeutig bleiben. Der Server bestätigt jeden Wechsel und die verfügbaren Tabs
+wie bisher. Wiederverwendung ist an Konto, Arbeitsbereich, Tab, Werk und Quellrevision gebunden.
+Der passende Kapitelstream muss vor dem Rendern des neuen Tabs bereitstehen.
 Die Voranstell-Kompensation erfolgt weiterhin vor dem Verkleinern des Fensters.
 
 Strong-Hover wird durch `strongHover` am Reader delegiert. Ein DOM-Index aktualisiert nur Wörter mit der

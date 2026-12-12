@@ -213,6 +213,18 @@ describe('native local Reader mode', () => {
 		});
 		expectNoWorkspaceAccess(source);
 	});
+	it('shares one permitted resource list between the layout and Reader when the default Bible is unavailable', async () => {
+		const bible = { id: 'BIBLE', kind: 'bible' };
+		mock.resources.mockResolvedValue([{ id: 'COMMENT', kind: 'commentary' }, bible]);
+		const result = await (await appPage(event(`/Joh1?${exactState}`))).json();
+		expect(result.type).toBe('success');
+		expect(result.data.bibles).toEqual([bible]);
+		expect(result.data.defaultBibleId).toBeNull();
+		expect(result.data.previewBibleId).toBe(bible.id);
+		expect(result.data.columns).toMatchObject([{ resource: bible, covers: true }]);
+		expect(mock.resources).toHaveBeenCalledTimes(1);
+		expect(mock.bibles).not.toHaveBeenCalled();
+	});
 	it.each([false, true])('GETs never initialize or save a workspace (guest=%s)', async (guest) => {
 		for (const snapshot of snapshots) {
 			const source = event(`/Joh1${snapshot ? `?${snapshot}` : ''}`, { guest });
