@@ -61,7 +61,7 @@ function markerStrokes(
 	kind: 'verse' | 'partial' = 'verse'
 ): Locator {
 	return page.locator(
-		`.flow-column[data-resource-id="${resourceId}"] [data-verse-marker-layer] > span[data-marker-kind="${kind}"][data-marker-verse="${verseKey}"]`
+		`.flow-column[data-resource-id="${resourceId}"] [data-verse-marker-layer] [data-marker-kind="${kind}"][data-marker-verse="${verseKey}"]`
 	);
 }
 

@@ -118,7 +118,10 @@ export const paintVerseMarkers: Action<HTMLElement> = (node) => {
 	const layer = document.createElement('span');
 	layer.dataset.verseMarkerLayer = '';
 	layer.setAttribute('aria-hidden', 'true');
+	const strokes = document.createElement('span');
+	layer.append(strokes);
 	node.prepend(layer);
+	let currentRail: HTMLElement | undefined;
 	const range = document.createRange();
 	let frame = 0;
 
@@ -179,24 +182,31 @@ export const paintVerseMarkers: Action<HTMLElement> = (node) => {
 		for (const [verse, byColor] of partials) {
 			for (const [color, rects] of byColor) append(color, rects, verse, 'partial');
 		}
-		for (const verse of node.querySelectorAll<HTMLElement>(
-			'[data-verse-key][aria-current="location"]'
-		)) {
+		strokes.replaceChildren(bands);
+
+		const verse = node.querySelector<HTMLElement>('[data-verse-key][aria-current="location"]');
+		if (currentRail && currentRail.dataset.currentVerseRail !== verse?.dataset.verseKey) {
+			currentRail.remove();
+			currentRail = undefined;
+		}
+		if (verse) {
 			const lines = [...verse.querySelectorAll('.verse-text')].flatMap((text) =>
 				[...text.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
 			);
-			if (!lines.length) continue;
-			const top = Math.min(...lines.map((rect) => rect.top));
-			const bottom = Math.max(...lines.map((rect) => rect.bottom));
-			const rail = document.createElement('span');
-			rail.dataset.currentVerseRail = verse.dataset.verseKey!;
-			rail.style.top = `${top - origin.top - 1}px`;
-			rail.style.height = `${bottom - top}px`;
-			bands.append(rail);
+			if (lines.length) {
+				// Resizing, a late font or painting a saved highlight must keep the original fade time.
+				if (!currentRail) {
+					currentRail = document.createElement('span');
+					currentRail.dataset.currentVerseRail = verse.dataset.verseKey!;
+					layer.append(currentRail);
+				}
+				const top = Math.min(...lines.map((rect) => rect.top));
+				const bottom = Math.max(...lines.map((rect) => rect.bottom));
+				currentRail.style.top = `${top - origin.top - 1}px`;
+				currentRail.style.height = `${bottom - top}px`;
+			}
 		}
-		const ready = bands.hasChildNodes();
-		layer.replaceChildren(bands);
-		node.classList.toggle('verse-markers-ready', ready);
+		node.classList.toggle('verse-markers-ready', strokes.hasChildNodes() || !!currentRail);
 	}
 
 	function schedule() {

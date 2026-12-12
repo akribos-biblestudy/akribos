@@ -188,7 +188,7 @@
 		white-space: nowrap;
 	}
 
-	/* Tagged words are darker and get an underline on hover, the affordance the old site used too. */
+	/* Touch readers can discover tagged words without hovering. */
 	.strong {
 		display: inline;
 		padding: 0;
@@ -201,8 +201,20 @@
 		cursor: pointer;
 		text-decoration-line: underline;
 		text-decoration-style: dotted;
-		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-decoration-thickness: 1px;
+		text-decoration-color: color-mix(in oklab, currentColor 28%, transparent);
 		text-underline-offset: 0.2em;
+	}
+
+	@media (any-hover: hover) {
+		:global(.flow-verse) .strong {
+			text-decoration-line: none;
+		}
+
+		:global(.flow-verse:hover) .strong,
+		:global(.flow-verse:has(:focus-visible)) .strong {
+			text-decoration-line: underline;
+		}
 	}
 
 	.strong:hover,

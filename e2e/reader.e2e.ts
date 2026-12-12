@@ -501,6 +501,23 @@ test('the current verse has a gutter rail from its number line to its last text 
 	}
 });
 
+test('only the current location rail fades ten seconds after reaching a verse', async ({
+	page
+}) => {
+	await page.goto('/Joh3,16?layout=single&tab=1.1:SEEDDE:A:Joh3,16&active=1.1&focus=1');
+	const verse = page.locator('[data-verse-key="43:3:16"]');
+	const rail = page.locator('[data-current-verse-rail="43:3:16"]');
+	await expect(rail).toHaveCSS('opacity', '1');
+	await expect(rail).toHaveCSS('animation-delay', '10s');
+	// Advance this CSS animation to its end without slowing down the whole suite.
+	await rail.evaluate((element) => element.getAnimations()[0]!.finish());
+	await expect(rail).toHaveCSS('opacity', '0');
+	await verse.evaluate((element) => element.setAttribute('data-verse-marker', '#FFF1C6'));
+	await expect(page.locator('[data-marker-verse="43:3:16"]').first()).toBeVisible();
+	await expect(rail).toHaveCSS('opacity', '0');
+	await expect(verse).toHaveAttribute('aria-current', 'location');
+});
+
 test('the full Strong occurrence page is usable on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/G25');
@@ -1228,7 +1245,11 @@ test('hovering a tagged word highlights every occurrence without opening a tab',
 	await expect(verse16Word).not.toHaveClass(/strong-hover/);
 	await expect(verse17Word).not.toHaveClass(/strong-hover/);
 
+	const otherWord = page.locator('#Joh3_16 button.strong[data-strong="G25"]').first();
+	await expect(otherWord).toHaveCSS('text-decoration-line', 'none');
 	await verse16Word.hover();
+	await expect(otherWord).toHaveCSS('text-decoration-line', 'underline');
+	await expect(verse17Word).toHaveCSS('text-decoration-line', 'none');
 	await expect(verse16Word).toHaveClass(/strong-hover/);
 	await expect(verse17Word).toHaveClass(/strong-hover/);
 
