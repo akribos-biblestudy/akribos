@@ -4,6 +4,7 @@ import { parsePassage, passageToDbEndpoints } from '$lib/bible/passage';
 import {
 	GERMAN_SERMON_STARTER_TEMPLATE,
 	isDocumentKind,
+	isValidDocumentTitle,
 	type DocumentKind
 } from '$lib/notes/documents';
 import {
@@ -11,6 +12,7 @@ import {
 	isUuid,
 	MAX_DOCUMENT_QUERY_LENGTH,
 	parseOptionalRevision,
+	parseRequiredRevision,
 	prepareDocumentBody,
 	requireDocumentUser,
 	setPrivateNoStore
@@ -30,7 +32,8 @@ import {
 	createDocumentWithPassages,
 	InvalidDocumentInputError,
 	restoreDocument,
-	softDeleteDocument
+	softDeleteDocument,
+	updateDocument
 } from '$lib/server/repositories/documents';
 import { listBibles } from '$lib/server/repositories/resources';
 
@@ -285,6 +288,30 @@ export const actions = {
 			}
 			throw caught;
 		}
+	},
+
+	rename: async ({ request, locals, url }) => {
+		const user = requireDocumentUser(locals.user, url);
+		const form = await request.formData();
+		const id = String(form.get('id') ?? '');
+		const title = String(form.get('title') ?? '');
+		const revision = parseRequiredRevision(form.get('revision'));
+		if (!isUuid(id) || id !== url.searchParams.get('edit'))
+			return fail(404, { error: 'notFound' as const });
+		if (!revision) return fail(400, { error: 'revision' as const });
+		if (!isValidDocumentTitle(title))
+			return fail(400, { renameError: 'title' as const, id, draftTitle: title.slice(0, 1000) });
+		const updated = await updateDocument(getDb(), user.id, id, revision, { title });
+		if (!updated.ok)
+			return fail(updated.reason === 'conflict' ? 409 : 404, {
+				renameError: updated.reason,
+				id,
+				draftTitle: title
+			});
+		const back = new URLSearchParams(url.search);
+		back.delete('edit');
+		back.delete('/rename');
+		redirect(303, back.size ? `/notes?${back}` : '/notes');
 	},
 
 	softDelete: async ({ request, locals, url }) => {

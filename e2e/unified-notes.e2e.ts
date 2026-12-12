@@ -291,7 +291,17 @@ test('note pagination limits cards and preserves filters while tag search reveal
 	await page.reload();
 	await expect(page.getByRole('heading', { name: /^Seitennotiz / })).toHaveCount(1);
 	const secondPageUrl = page.url();
-	await page.getByRole('heading', { name: /^Seitennotiz / }).click();
+	await page
+		.getByRole('heading', { name: /^Seitennotiz / })
+		.getByRole('link')
+		.click();
+	const title = page.getByRole('textbox', { name: 'Titel', exact: true });
+	await expect(title).toBeFocused();
+	await title.fill('Seitennotiz umbenannt');
+	await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Seitennotiz umbenannt' })).toBeVisible();
+	await expect(page).toHaveURL(secondPageUrl);
+	await page.getByRole('link', { name: '„Seitennotiz umbenannt“ öffnen' }).click();
 	await page.getByRole('link', { name: 'Zur Notizbibliothek' }).click();
 	await expect(page).toHaveURL(secondPageUrl);
 	await page.goBack();
