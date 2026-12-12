@@ -1,8 +1,9 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import HelpSearch from '$lib/components/help/HelpSearch.svelte';
-	import type { PageData } from './$types';
-	let { data }: { data: PageData } = $props();
+	import QuestionHelp from '$lib/components/help/QuestionHelp.svelte';
+	import type { PageProps } from './$types';
+	let { data, form }: PageProps = $props();
 	const specialistTopics = $derived(data.topics.filter((topic) => topic.audience !== 'user'));
 	const hasAdministration = $derived(specialistTopics.some((topic) => topic.audience === 'admin'));
 </script>
@@ -74,6 +75,8 @@
 				{/if}
 			</section>
 		{/if}
+
+		<QuestionHelp {form} aiAvailable={data.aiAvailable} />
 
 		<section id="themen" class="topic-section" aria-labelledby="topics-title">
 			<h2 id="topics-title">Hilfethemen</h2>
