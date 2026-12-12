@@ -64,6 +64,7 @@ export default defineConfig({
 			// Spread first: the build step needs PATH and the rest of the ambient environment.
 			...process.env,
 			DATABASE_URL: databaseUrl,
+			AKRIBOS_DISABLE_RELEASE_SYNC: '1',
 			ORIGIN: 'http://localhost:4173',
 			SESSION_SECRET: 'e2e-session-secret-e2e-session-secret-0123',
 			// Lets the backup tests exercise the encrypted S3-secret path, not just the unconfigured one.

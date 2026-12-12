@@ -82,7 +82,7 @@ test('filters notes by creation year before pagination and preserves the year ac
 	);
 	await page.reload();
 	await expect(year).toHaveValue('2025');
-	await page.getByRole('heading', { name: /^Jahresnotiz / }).click();
+	await page.getByRole('link', { name: /^„Jahresnotiz .* öffnen$/ }).click();
 	await page.getByRole('link', { name: 'Zur Notizbibliothek' }).click();
 	await expect(page).toHaveURL(
 		(url) => url.searchParams.get('year') === '2025' && url.searchParams.get('page') === '2'

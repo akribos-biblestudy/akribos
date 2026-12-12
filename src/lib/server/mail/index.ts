@@ -22,6 +22,8 @@ export type Mailer = {
 	send(mail: Mail): Promise<void>;
 };
 
+export class MailRejectedError extends Error {}
+
 const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 
 /** Posts to Brevo's transactional endpoint. */
@@ -30,6 +32,7 @@ function brevoMailer(apiKey: string, from: { email: string; name: string }): Mai
 		async send(mail) {
 			const response = await fetch(BREVO_ENDPOINT, {
 				method: 'POST',
+				signal: AbortSignal.timeout(30_000),
 				headers: {
 					'api-key': apiKey,
 					'content-type': 'application/json',
@@ -47,7 +50,9 @@ function brevoMailer(apiKey: string, from: { email: string; name: string }): Mai
 			if (!response.ok) {
 				// The body carries Brevo's reason, which is usually "sender not verified".
 				const detail = await response.text().catch(() => '');
-				throw new Error(`Brevo rejected the message (${response.status}): ${detail.slice(0, 300)}`);
+				const message = `Brevo returned HTTP ${response.status}: ${detail.slice(0, 300)}`;
+				if (response.status >= 400 && response.status < 500) throw new MailRejectedError(message);
+				throw new Error(message);
 			}
 		}
 	};
@@ -79,15 +84,17 @@ function loggingMailer(): Mailer {
 
 let cached: Mailer | undefined;
 
+export function mailSender() {
+	const { MAIL_FROM, MAIL_FROM_NAME } = config();
+	return { email: MAIL_FROM, name: MAIL_FROM_NAME };
+}
+
 export function mailer(): Mailer {
 	if (cached) return cached;
 
 	const settings = config();
 	cached = settings.BREVO_API_KEY
-		? brevoMailer(settings.BREVO_API_KEY, {
-				email: settings.MAIL_FROM,
-				name: settings.MAIL_FROM_NAME
-			})
+		? brevoMailer(settings.BREVO_API_KEY, mailSender())
 		: loggingMailer();
 
 	return cached;

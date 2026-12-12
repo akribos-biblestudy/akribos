@@ -1,6 +1,8 @@
 <script lang="ts">
+	import ReaderPlanRow from '$lib/reading-plans/ReaderPlanRow.svelte';
 	import { placeVerseNotes } from '$lib/bible/verse-notes';
 	import { formatCopiedVerses } from '$lib/bible/copy-verse';
+	import { mousePassages, type Grips, type Passage } from '$lib/reader/mouse-passage';
 	import { selectedBibleVerses } from '$lib/reader/copy-selection';
 	import { rememberBrowserReaderView } from '$lib/reader/browser-tab';
 	import { deserialize, enhance } from '$app/forms';
@@ -38,7 +40,8 @@
 		splitVerseLead,
 		taggedWordSegments
 	} from '$lib/bible/segments';
-	import { spanRangeForVerse } from '$lib/bible/highlight-span';
+	import { chapterWordCounts, resolveHighlights } from '$lib/bible/highlight-layout';
+	import { spanRangeForVerse, type HighlightSpan } from '$lib/bible/highlight-span';
 	import { readerLocation } from '$lib/reader-location.svelte';
 	import { verseHoverPopover, type BibleQuotation } from '$lib/actions/verse-hover-popover';
 	import { renderCommentaryHtml } from '$lib/bible/commentary-html';
@@ -126,7 +129,16 @@
 			(active instanceof HTMLElement && active.isContentEditable)
 		)
 			return;
-		const verses = selectedBibleVerses(window.getSelection());
+		const selected = mouseSelection?.passage;
+		const verses = selected
+			? [
+					{
+						reference: passageLabel(selected),
+						text: selected.text,
+						source: data.columns[selected.column]?.resource.abbrev ?? ''
+					}
+				]
+			: selectedBibleVerses(window.getSelection());
 		if (!verses) return;
 		event.clipboardData.setData(
 			'text/plain',
@@ -741,6 +753,89 @@
 		finishSidecarResize(event);
 	}
 
+	let grips = $state<Grips | null>(null);
+	let mouseSelection: ReturnType<typeof mousePassages> | undefined;
+	function bindSelection(node: HTMLElement) {
+		const selection = mousePassages(node, {
+			saved: (chapterKey, resourceId, point) => {
+				const key = `${chapterKey}:${point.verse}:${resourceId}`;
+				return partialHighlightsByKey
+					.get(key)
+					?.find((mark) => point.word >= mark.start && point.word <= mark.end)?.span;
+			},
+			paint: (next) => (grips = next),
+			close: () => verseMenu?.close(),
+			position: (bounds) => verseMenu?.reposition(bounds),
+			show: openPassage
+		});
+		mouseSelection = selection;
+		return {
+			destroy() {
+				selection.destroy();
+				mouseSelection = undefined;
+			}
+		};
+	}
+
+	function passageRef({ book, chapter, verse, printedEnd }: Passage) {
+		return { book, chapter, verse, ...(printedEnd > verse ? { verseEnd: printedEnd } : {}) };
+	}
+
+	function passageLabel(passage: Passage) {
+		return (
+			formatReference(passageRef(passage), { style: 'full' }) + (passage.excerpt ? ' (Auszug)' : '')
+		);
+	}
+
+	function openPassage(anchor: HTMLElement, passage: Passage, bounds: DOMRect, focus: boolean) {
+		const { book, chapter, verse, endVerse, limits, text, column } = passage;
+		const resource = data.columns[column]?.resource;
+		if (!resource) return;
+		const reference = passageRef(passage);
+		const references = Array.from({ length: endVerse - verse + 1 }, (_, i) => ({
+			book,
+			chapter,
+			verse: verse + i
+		}));
+		// A merged local word mark can cover one or more complete verses.
+		// Reopening that exact range must still edit the original row.
+		const matching = partialHighlightsByKey
+			.get(`${book}:${chapter}:${verse}:${limits.resourceId}`)
+			?.find(
+				(h) =>
+					h.span.from.verse === verse &&
+					h.span.to.verse === endVerse &&
+					h.span.from.word === limits.startWord &&
+					h.span.to.word === limits.endWord
+			);
+		const words = passage.excerpt || matching ? limits : undefined;
+		let styleId = matching?.styleId ?? null;
+		if (!words) {
+			const colors = new Set(
+				references.map(
+					(ref) => highlightByKey.get(`${book}:${chapter}:${ref.verse}:${resource.id}`)?.styleId
+				)
+			);
+			styleId = colors.size === 1 ? (colors.values().next().value ?? null) : null;
+		}
+		verseMenu?.openAt(
+			anchor,
+			{
+				reference: formatReference(reference),
+				label: passageLabel(passage),
+				path: referencePath(reference),
+				listReferences: references.map((ref) => formatReference(ref)),
+				text,
+				words,
+				endVerse: endVerse > verse ? endVerse : undefined
+			},
+			styleId,
+			(next) => updateStreamHighlight(book, chapter, verse, next, endVerse, words),
+			{ id: resource.id, name: resource.tabTitle },
+			{ bounds, focus }
+		);
+	}
+
 	function openVerseMenuForWholeVerse(
 		anchor: HTMLElement,
 		book: number,
@@ -765,7 +860,7 @@
 				path: referencePath(reference),
 				text: segmentsToText(segments)
 			},
-			highlightByKey.get(`${book}:${chapter}:${verse}`)?.styleId ?? null,
+			highlightByKey.get(`${book}:${chapter}:${verse}:${resource.id}`)?.styleId ?? null,
 			(styleId) => updateStreamHighlight(book, chapter, verse, styleId),
 			resource
 		);
@@ -1732,8 +1827,7 @@
 		const prefix = `${formatReference({ book, chapter, verse })}:`;
 		return [...marks].some((key) => key.startsWith(prefix));
 	}
-	/** Every whole-verse highlight across every loaded chapter, keyed like `data-verse-key`. Partial,
-	 *  translation-specific highlights are looked up separately through `partialHighlightsByKey`. */
+	/** An edited translation may have word runs in place of a shared whole verse. */
 	const highlightByKey = $derived(
 		new Map(
 			allStreamChapters.flatMap((stream) =>
@@ -1742,7 +1836,7 @@
 					.map(
 						(highlight) =>
 							[
-								`${stream.reference.book}:${stream.reference.chapter}:${highlight.verse}`,
+								`${stream.reference.book}:${stream.reference.chapter}:${highlight.verse}:${stream.resourceId}`,
 								highlight
 							] as const
 					)
@@ -1767,10 +1861,7 @@
 				end: number;
 				color: string;
 				styleId: string;
-				startVerse: number;
-				endVerse: number;
-				startWord: number;
-				endWord: number;
+				span: HighlightSpan;
 			}[]
 		> = {};
 		for (const stream of allStreamChapters) {
@@ -1793,10 +1884,7 @@
 						...range,
 						color: highlight.color,
 						styleId: highlight.styleId,
-						startVerse: highlight.verse,
-						endVerse: highlight.endVerse,
-						startWord: highlight.startWord!,
-						endWord: highlight.endWord!
+						span
 					});
 				}
 			}
@@ -1810,31 +1898,31 @@
 		book: number,
 		chapter: number,
 		verse: number,
-		styleId: string | null
+		styleId: string | null,
+		endVerse = verse,
+		words?: Passage['limits']
 	): void {
-		const streams = allStreamChapters.filter(
-			(candidate) => candidate.reference.book === book && candidate.reference.chapter === chapter
-		);
-		if (streams.length === 0) return;
-
-		const style = styleId
-			? data.highlightStyles.find((candidate) => candidate.id === styleId)
-			: undefined;
-		for (const stream of streams) {
-			stream.highlights = stream.highlights.filter(
-				(highlight) => !(highlight.verse === verse && highlight.resourceId === null)
-			);
-			if (style)
-				stream.highlights.push({
+		const style = data.highlightStyles.find((candidate) => candidate.id === styleId);
+		// Inactive tabs can reuse their chapters without a server request.
+		const chapters = new Set([
+			...allStreamChapters,
+			...Array.from(streamsByTab.values()).flatMap((tab) => tab.chapters)
+		]);
+		for (const stream of chapters) {
+			if (stream.reference.book !== book || stream.reference.chapter !== chapter) continue;
+			if (words && words.resourceId !== stream.resourceId) continue;
+			stream.highlights = resolveHighlights(
+				stream.highlights,
+				stream.resourceId,
+				chapterWordCounts(stream.chapter.rows),
+				{
 					verse,
-					endVerse: verse,
-					styleId: style.id,
-					color: style.color,
-					name: style.name,
-					resourceId: null,
-					startWord: null,
-					endWord: null
-				});
+					endVerse,
+					startWord: words?.startWord ?? null,
+					endWord: words?.endWord ?? null,
+					paint: style ? { styleId: style.id, name: style.name, color: style.color } : null
+				}
+			);
 		}
 	}
 
@@ -2645,7 +2733,9 @@
 
 			<div
 				bind:this={flowReader}
+				use:bindSelection
 				class="flow-reader"
+				class:selecting={!!grips}
 				style:grid-template-columns={columnTrack}
 				style:grid-template-rows={rowTrack}
 				style:grid-template-areas={layoutDefinition.areas}
@@ -2761,6 +2851,14 @@
 								{historyBusy}
 								onHistory={(direction) => void navigateTabHistory(columnIndex, direction)}
 							/>
+							{#if column.resource.kind === 'bible' && (isMobileViewport ? tileIndex === mobileTile : column.index === (data.columns.find((c) => c.tileId === data.workspace.focusedTileId && c.resource.kind === 'bible') ?? data.columns.find((c) => c.resource.kind === 'bible'))?.index)}
+								<ReaderPlanRow
+									owner={data.user?.id ?? null}
+									reference={toolbarReference(column)}
+									open={(ref) => openTabSearchReference(columnIndex, ref)}
+									href={(ref) => contextualReferenceUrl(columnIndex, ref)}
+								/>
+							{/if}
 							<div class="tile-content">
 								{#if column.resource.kind === 'lexicon'}
 									<ReaderLexiconTab
@@ -2873,7 +2971,7 @@
 													)}
 													{@const leadWordCount = countVerseWords(leadSegments)}
 													{@const mark = highlightByKey.get(
-														`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}`
+														`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}:${column.resource.id}`
 													)}
 													{@const partial =
 														partialHighlightsByKey.get(
@@ -3001,6 +3099,7 @@
 																><VerseText
 																	segments={leadSegments}
 																	completeVerse={false}
+																	selectable
 																	onStrongClick={(strong, word, wordPosition) =>
 																		openStrong(
 																			strong,
@@ -3022,6 +3121,7 @@
 															<VerseText
 																segments={remainingSegments}
 																completeVerse={false}
+																selectable
 																onStrongClick={(strong, word, wordPosition) =>
 																	openStrong(
 																		strong,
@@ -3201,9 +3301,23 @@
 	{/if}
 </div>
 
-<!-- One menu for the whole chapter, opened with whichever verse number was clicked. -->
+{#if grips}
+	{#each ['start', 'end'] as edge (edge)}
+		{@const point = edge === 'start' ? grips.start : grips.end}
+		<span
+			aria-hidden="true"
+			class="passage-grip"
+			data-passage-grip={edge}
+			hidden={!point.visible}
+			style:left={`${point.x}px`}
+			style:top={`${point.y}px`}
+			style:height={`${point.height}px`}
+		></span>
+	{/each}
+{/if}
 <VerseMenu
 	bind:this={verseMenu}
+	onClose={() => mouseSelection?.menuClosed()}
 	lists={data.lists}
 	signedIn={data.user !== null}
 	{marks}
@@ -3221,6 +3335,45 @@
 />
 
 <style>
+	:global(::highlight(akribos-passage)) {
+		background-color: color-mix(in srgb, var(--color-accent-500) 32%, var(--surface-raised));
+	}
+	.flow-reader.selecting :global(.flow-verse button.strong) {
+		--strong-background: transparent;
+		text-decoration-line: none;
+	}
+	:global(.passage-fallback) {
+		background-color: color-mix(in srgb, var(--color-accent-500) 32%, var(--surface-raised));
+	}
+	.passage-grip {
+		position: fixed;
+		z-index: 45;
+		width: 2px;
+		margin-left: -1px;
+		background: var(--color-accent-600);
+		cursor: ew-resize;
+		pointer-events: none;
+	}
+	.passage-grip::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 21px;
+		height: 21px;
+		background: var(--color-accent-600);
+		background-clip: content-box;
+		border: 4px solid transparent;
+		border-radius: 50%;
+		pointer-events: auto;
+	}
+	.passage-grip[data-passage-grip='start']::after {
+		top: -16px;
+	}
+	.passage-grip[data-passage-grip='end']::after {
+		bottom: -16px;
+	}
+
 	.reader-workspace-shell {
 		display: grid;
 		min-width: 0;

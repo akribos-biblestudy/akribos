@@ -26,6 +26,13 @@ services:
       MAIL_FROM: ${MAIL_FROM:-noreply@akribos.de}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Akribos}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      # Optional approved free-account guide selection. See docs/help-questions.md.
+      HELP_AI_ENABLED: ${HELP_AI_ENABLED:-0}
+      HELP_AI_MODEL: ${HELP_AI_MODEL:-}
+      HELP_AI_APPROVAL: ${HELP_AI_APPROVAL:-}
+      HELP_AI_ACCOUNT_ID: ${HELP_AI_ACCOUNT_ID:-}
+      HELP_AI_CONFIRMED_FREE_ACCOUNT: ${HELP_AI_CONFIRMED_FREE_ACCOUNT:-}
+      HELP_AI_TOKEN: ${HELP_AI_TOKEN:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Encrypts the S3 secret access key stored in the settings table (admin-configured backups).
       BACKUP_ENCRYPTION_KEY: ${SERVICE_BASE64_64_BACKUP:?}

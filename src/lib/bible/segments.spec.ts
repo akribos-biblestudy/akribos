@@ -97,7 +97,7 @@ describe('divine name', () => {
 		).toContainEqual({
 			kind: 'nd',
 			children: [
-				{ kind: 'w', segment: { kind: 'w', text: 'Herr', strong: 'H3068' }, color: '#ff0' }
+				{ kind: 'w', segment: { kind: 'w', text: 'Herr', strong: 'H3068' }, word: 1, color: '#ff0' }
 			]
 		});
 	});
@@ -201,11 +201,16 @@ describe('highlightSegments', () => {
 			cursor
 		);
 		expect(chunks).toEqual([
-			{ kind: 'text', text: 'Im', color: null },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'w', segment: { kind: 'w', text: 'Anfang', strong: 'H7225' }, color: '#ff0' },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'text', text: 'schuf', color: null }
+			{ kind: 'text', text: 'Im', word: 0, color: null },
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{
+				kind: 'w',
+				segment: { kind: 'w', text: 'Anfang', strong: 'H7225' },
+				word: 1,
+				color: '#ff0'
+			},
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{ kind: 'text', text: 'schuf', word: 2, color: null }
 		]);
 	});
 
@@ -214,11 +219,11 @@ describe('highlightSegments', () => {
 		const cursor = initHighlightCursor();
 		const chunks = highlightSegments(['eins zwei drei'], ranges, cursor);
 		expect(chunks).toEqual([
-			{ kind: 'text', text: 'eins', color: null },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'text', text: 'zwei', color: '#ff0' },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'text', text: 'drei', color: null }
+			{ kind: 'text', text: 'eins', word: 0, color: null },
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{ kind: 'text', text: 'zwei', word: 1, color: '#ff0' },
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{ kind: 'text', text: 'drei', word: 2, color: null }
 		]);
 	});
 
@@ -227,13 +232,13 @@ describe('highlightSegments', () => {
 		const cursor = initHighlightCursor();
 		const chunks = highlightSegments(['eins zwei drei vier'], ranges, cursor);
 		expect(chunks).toEqual([
-			{ kind: 'text', text: 'eins', color: null },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'text', text: 'zwei', color: '#ff0' },
-			{ kind: 'text', text: ' ', color: '#ff0' },
-			{ kind: 'text', text: 'drei', color: '#ff0' },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'text', text: 'vier', color: null }
+			{ kind: 'text', text: 'eins', word: 0, color: null },
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{ kind: 'text', text: 'zwei', word: 1, color: '#ff0' },
+			{ kind: 'text', text: ' ', word: null, color: '#ff0' },
+			{ kind: 'text', text: 'drei', word: 2, color: '#ff0' },
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{ kind: 'text', text: 'vier', word: 3, color: null }
 		]);
 	});
 
@@ -245,9 +250,9 @@ describe('highlightSegments', () => {
 		const cursor = initHighlightCursor();
 		const chunks = highlightSegments(['eins zwei'], ranges, cursor);
 		expect(chunks).toEqual([
-			{ kind: 'text', text: 'eins', color: '#ff0' },
-			{ kind: 'text', text: ' ', color: null },
-			{ kind: 'text', text: 'zwei', color: '#0f0' }
+			{ kind: 'text', text: 'eins', word: 0, color: '#ff0' },
+			{ kind: 'text', text: ' ', word: null, color: null },
+			{ kind: 'text', text: 'zwei', word: 1, color: '#0f0' }
 		]);
 	});
 
@@ -260,8 +265,8 @@ describe('highlightSegments', () => {
 			cursor
 		);
 		expect(chunks).toEqual([
-			{ kind: 'w', segment: { kind: 'w', text: 'Jesus', strong: 'G2424' }, color: '#ff0' },
-			{ kind: 'text', text: '?', color: '#ff0' }
+			{ kind: 'w', segment: { kind: 'w', text: 'Jesus', strong: 'G2424' }, word: 0, color: '#ff0' },
+			{ kind: 'text', text: '?', word: 0, color: '#ff0' }
 		]);
 	});
 
@@ -269,7 +274,7 @@ describe('highlightSegments', () => {
 		const ranges: HighlightRange[] = [{ start: 1, end: 1, color: '#ff0' }];
 		const cursor = initHighlightCursor(1);
 		const chunks = highlightSegments(['schuf'], ranges, cursor);
-		expect(chunks).toEqual([{ kind: 'text', text: 'schuf', color: '#ff0' }]);
+		expect(chunks).toEqual([{ kind: 'text', text: 'schuf', word: 1, color: '#ff0' }]);
 	});
 
 	it('colours the footnote marker of its marked word without consuming a word index', () => {
@@ -281,10 +286,10 @@ describe('highlightSegments', () => {
 			cursor
 		);
 		expect(chunks).toEqual([
-			{ kind: 'text', text: 'eins', color: '#ff0' },
+			{ kind: 'text', text: 'eins', word: 0, color: '#ff0' },
 			{ kind: 'note', segment: { kind: 'note', marker: '1', text: 'x' }, color: '#ff0' },
 			{ kind: 'br' },
-			{ kind: 'text', text: 'zwei', color: null }
+			{ kind: 'text', text: 'zwei', word: 1, color: null }
 		]);
 	});
 });

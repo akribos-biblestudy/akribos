@@ -9,7 +9,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { and, asc, eq, max, sql, type SQL } from 'drizzle-orm';
+import { and, asc, between, eq, max, sql, type SQL } from 'drizzle-orm';
 import type { VerseSegment } from '../../bible/segments.ts';
 import { MAX_VERSE_LIST_TITLE_LENGTH } from '../../notes/verse-lists.ts';
 import type { Database } from '../db/client.ts';
@@ -102,21 +102,34 @@ export async function createVerseList(
 	return list!;
 }
 
+type VerseListRange = { book: number; chapter: number; verse: number; verseEnd?: number };
+
+function itemsForPassage(
+	listId: string,
+	reference: VerseListRange,
+	addedByUserId: string,
+	position = 0
+) {
+	const count = (reference.verseEnd ?? reference.verse) - reference.verse + 1;
+	return Array.from({ length: count }, (_, index) => ({
+		listId,
+		bookId: reference.book,
+		chapter: reference.chapter,
+		verse: reference.verse + index,
+		position: position + index,
+		addedByUserId
+	}));
+}
+
 export async function createVerseListWithVerse(
 	db: Database,
 	userId: string,
 	title: string,
-	reference: { book: number; chapter: number; verse: number }
+	reference: VerseListRange
 ): Promise<VerseList> {
 	return db.transaction(async (tx) => {
 		const list = await createVerseList(tx, userId, title);
-		await tx.insert(verseListItems).values({
-			listId: list.id,
-			bookId: reference.book,
-			chapter: reference.chapter,
-			verse: reference.verse,
-			addedByUserId: userId
-		});
+		await tx.insert(verseListItems).values(itemsForPassage(list.id, reference, userId));
 		return list;
 	});
 }
@@ -236,7 +249,7 @@ export async function loadVerseListItems(
 export async function addVerseToList(
 	db: Database,
 	listId: string,
-	reference: { book: number; chapter: number; verse: number; verseEnd?: number },
+	reference: VerseListRange,
 	addedByUserId: string
 ): Promise<void> {
 	await db.transaction(async (tx) => {
@@ -250,19 +263,9 @@ export async function addVerseToList(
 			.select({ highest: max(verseListItems.position) })
 			.from(verseListItems)
 			.where(eq(verseListItems.listId, listId));
-		const count = (reference.verseEnd ?? reference.verse) - reference.verse + 1;
 		await tx
 			.insert(verseListItems)
-			.values(
-				Array.from({ length: count }, (_, index) => ({
-					listId,
-					bookId: reference.book,
-					chapter: reference.chapter,
-					verse: reference.verse + index,
-					position: (row?.highest ?? -1) + 1 + index,
-					addedByUserId
-				}))
-			)
+			.values(itemsForPassage(listId, reference, addedByUserId, (row?.highest ?? -1) + 1))
 			.onConflictDoNothing();
 		await tx.update(verseLists).set({ updatedAt: new Date() }).where(eq(verseLists.id, listId));
 	});
@@ -290,19 +293,23 @@ export function canDeleteItem(
 export async function removeVerseFromList(
 	db: Database,
 	listId: string,
-	reference: { book: number; chapter: number; verse: number },
+	reference: VerseListRange,
 	access: { userId: string; isOwner: boolean }
-): Promise<void> {
+): Promise<number[]> {
 	const conditions = [
 		eq(verseListItems.listId, listId),
 		eq(verseListItems.bookId, reference.book),
 		eq(verseListItems.chapter, reference.chapter),
-		eq(verseListItems.verse, reference.verse)
+		between(verseListItems.verse, reference.verse, reference.verseEnd ?? reference.verse)
 	];
 	if (!access.isOwner) conditions.push(eq(verseListItems.addedByUserId, access.userId));
 
-	await db.delete(verseListItems).where(and(...conditions));
-	await touch(db, listId);
+	const removed = await db
+		.delete(verseListItems)
+		.where(and(...conditions))
+		.returning({ verse: verseListItems.verse });
+	if (removed.length) await touch(db, listId);
+	return removed.map((row) => row.verse);
 }
 
 export async function renameVerseList(db: Database, listId: string, title: string): Promise<void> {

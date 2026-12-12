@@ -97,6 +97,7 @@ export const de = {
 
 	// --- verse menu ---------------------------------------------------------
 	'verse.menu': 'Vers {reference}',
+	'verse.copySelection': 'Auswahl kopieren',
 	'verse.copyText': 'Vers kopieren',
 	'verse.copyLink': 'Link kopieren',
 	'verse.signInToSave': 'Zum Speichern anmelden',
@@ -133,6 +134,9 @@ export const de = {
 	'documents.library.view': 'Darstellung der Notizen',
 	'documents.library.cards': 'Kachelansicht',
 	'documents.library.list': 'Listenansicht',
+	'documents.library.rename': 'Titel bearbeiten',
+	'documents.library.invalidTitle': 'Bitte gib einen Titel mit 1 bis 200 Zeichen ein.',
+	'documents.library.open': '„{title}“ öffnen',
 	'documents.library.created': 'Erstellt am {date}',
 	'documents.library.updated': 'Geändert {date}',
 	'documents.library.sourceLegacy': 'Aus Verskommentar übernommen',

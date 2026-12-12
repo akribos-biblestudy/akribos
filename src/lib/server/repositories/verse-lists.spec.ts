@@ -63,6 +63,22 @@ describe('removeVerseFromList enforces the same rule against the database', () =
 		expect(await db.select().from(verseLists).where(eq(verseLists.userId, ownerId))).toEqual([]);
 	});
 
+	it('saves every verse of a new selection and keeps removal inside the selected range', async () => {
+		const userId = await makeUser();
+		const reference = { book: 43, chapter: 3, verse: 16, verseEnd: 18 };
+		const list = await createVerseListWithVerse(db, userId, 'Auswahl', reference);
+		const verses = async () =>
+			(await loadVerseListItems(db, list.id, null)).map((item) => item.verse);
+		expect(await verses()).toEqual([16, 17, 18]);
+		await removeVerseFromList(
+			db,
+			list.id,
+			{ ...reference, verseEnd: 17 },
+			{ userId, isOwner: true }
+		);
+		expect(await verses()).toEqual([18]);
+	});
+
 	it('adds complete ranges atomically, preserves existing items and serializes concurrent positions', async () => {
 		const ownerId = await makeUser();
 		const list = await createVerseList(db, ownerId, 'Versbereiche');
@@ -82,6 +98,25 @@ describe('removeVerseFromList enforces the same rule against the database', () =
 			.from(verseListItems)
 			.where(eq(verseListItems.listId, list.id));
 		expect(new Set(positions.map((row) => row.position)).size).toBe(7);
+	});
+
+	it('reports only a collaborator’s own verses when clearing a shared range', async () => {
+		const userId = await makeUser();
+		const owner = await makeUser();
+		const list = await createVerseListWithVerse(db, owner, 'Gemeinsam', {
+			book: 43,
+			chapter: 3,
+			verse: 4
+		});
+		await addVerseToList(db, list.id, { book: 43, chapter: 3, verse: 5 }, userId);
+		const removed = await removeVerseFromList(
+			db,
+			list.id,
+			{ book: 43, chapter: 3, verse: 4, verseEnd: 5 },
+			{ userId, isOwner: false }
+		);
+		expect(removed).toEqual([5]);
+		expect((await loadVerseListItems(db, list.id, null)).map((item) => item.verse)).toEqual([4]);
 	});
 
 	it('refuses to remove a verse a collaborator did not add, but the owner can', async () => {

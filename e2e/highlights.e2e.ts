@@ -6,13 +6,8 @@ import { highlightStyles, users, verseHighlights } from '../src/lib/server/db/sc
 import { testDatabaseUrl } from '../scripts/lib/test-database.ts';
 
 /**
- * Marking verses from a verse number's menu, which is the only way to do it: selecting text marks
- * nothing, and there is no gesture that produces a highlight.
- *
- * The stored shape still supports a word range inside one translation and a section spanning several
- * verses (see `verseHighlights` in `src/lib/server/db/schema.ts`). Nothing writes those any more, but
- * highlights written while a selection UI existed are still displayed, which the tests below cover by
- * inserting them directly.
+ * The verse menu accepts whole verses and mouse-selected word ranges. Only choosing a swatch
+ * saves a highlight. Whole verses apply across translations, excerpts only in their source.
  *
  * Each test registers its own account, the same way `account.e2e.ts` does, so concurrent tests never
  * race over the same user's highlight rows.
@@ -61,7 +56,7 @@ function markerStrokes(
 	kind: 'verse' | 'partial' = 'verse'
 ): Locator {
 	return page.locator(
-		`.flow-column[data-resource-id="${resourceId}"] [data-verse-marker-layer] > span[data-marker-kind="${kind}"][data-marker-verse="${verseKey}"]`
+		`.flow-column[data-resource-id="${resourceId}"] [data-verse-marker-layer] [data-marker-kind="${kind}"][data-marker-verse="${verseKey}"]`
 	);
 }
 
@@ -84,7 +79,7 @@ async function openVerseMenu(page: Page, resourceId: string, verseKey: string): 
 	await verse(page, resourceId, verseKey).getByRole('link', { name: /Vers/ }).first().click();
 }
 
-/** The id of the account that just registered, for tests that seed rows the UI cannot create. */
+/** The id of the account that just registered, for tests that seed specific stored ranges. */
 async function accountId(email: string): Promise<string> {
 	const { client, db } = createDb(databaseUrl(), { max: 1 });
 	try {
@@ -206,28 +201,331 @@ test('a verse stroke follows the text when the previous chapter is prepended', a
 	await expect.poll(offset).toBeCloseTo(0, 1);
 });
 
-test('selecting verse text marks nothing and leaves the browser its own selection', async ({
+function word(page: Page, verseKey: string, index: number, resource = 'SEEDDE') {
+	// Punctuation following a Strong button can share its word index.
+	return verse(page, resource, verseKey).locator(`[data-reader-word="${index}"]`).first();
+}
+
+async function dragToWord(page: Page, target: Locator) {
+	await page.mouse.down();
+	const box = (await target.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+	await page.mouse.up();
+}
+
+async function pickColour(page: Page, action: 'setHighlight' | 'removeHighlight', index = 0) {
+	const swatch = swatches(page).nth(index);
+	await expect(swatch).toHaveAttribute('aria-checked', String(action === 'removeHighlight'));
+	// Ink updates optimistically. Wait for the real action before testing persistence on reload.
+	const saved = page.waitForResponse(
+		(response) =>
+			response.request().method() === 'POST' &&
+			new URL(response.url()).searchParams.has('/' + action)
+	);
+	await swatch.click();
+	expect((await saved).ok()).toBe(true);
+	await expect(page.locator('[data-passage-grip]')).toHaveCount(0);
+}
+
+test('dragging Strong words snaps to words, grips extend the excerpt and the same colour removes it', async ({
 	page
 }) => {
 	await register(page, uniqueEmail());
 	await page.goto('/Joh3');
+	await page.evaluate(() => document.fonts.ready);
+	const menu = page.getByRole('menu', { name: 'Vers Johannes 3,16 (Auszug)', exact: true });
+	const world = word(page, JOHN_16, 5);
+	const loved = word(page, JOHN_16, 6);
+	await expect(world).toHaveText('Welt');
+	await expect(loved).toHaveAttribute('data-strong', 'G25');
+	await world.hover();
+	await dragToWord(page, loved);
+	await expect(menu).toBeVisible();
+	await expect(markedRuns(page, 'SEEDDE', JOHN_16)).toHaveCount(0);
+	await expect(page.locator('[data-passage-grip="end"]')).toBeVisible();
 
-	const target = verse(page, 'SEEDDE', JOHN_16).locator('.verse-text').last();
+	// The handle is the round knob above the start of the selected word.
+	const start = (await page.locator('[data-passage-grip="start"]').boundingBox())!;
+	await page.mouse.move(start.x + start.width / 2, start.y - 6);
+	await dragToWord(page, word(page, JOHN_16, 3));
+	await expect(menu).toBeVisible();
+	await pickColour(page, 'setHighlight');
+	await page.reload();
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_16, 'partial').first()).toBeVisible();
+	// Only “Gott die Welt geliebt” belongs to the adjusted excerpt, including plain “die”.
+	for (const index of [3, 4, 5, 6]) {
+		await expect(word(page, JOHN_16, index)).toHaveAttribute('data-verse-marker-run', '#FFF1C6');
+	}
+	for (const index of [2, 7]) {
+		await expect(word(page, JOHN_16, index)).not.toHaveAttribute('data-verse-marker-run', /.+/);
+	}
+	await expect(markedRuns(page, 'SEEDPLAIN', JOHN_16)).toHaveCount(0);
+	await expect(markerStrokes(page, 'SEEDDE', JOHN_16)).toHaveCount(0);
+
+	// A backwards selection must address exactly the same stored range.
+	await loved.hover();
+	await dragToWord(page, word(page, JOHN_16, 3));
+	await expect(menu).toBeVisible();
+	await pickColour(page, 'removeHighlight');
+	await page.reload();
+	await expect(loved).toBeVisible();
+	await expect(markedRuns(page, 'SEEDDE', JOHN_16)).toHaveCount(0);
+	await loved.click();
+	await expect(page.getByLabel('Lexikoneintrag in Strong')).toContainText('ἀγαπάω');
+	await expect(page.locator('[data-passage-grip]')).toHaveCount(0);
+});
+
+test('holding a word selects whole verses, extends only to neighbours and clears across translations', async ({
+	page
+}) => {
+	await register(page, uniqueEmail());
+	await page.goto('/Joh3');
+	const single = page.getByRole('menu', { name: 'Vers Johannes 3,16', exact: true });
+	const pair = page.getByRole('menu', { name: 'Vers Johannes 3,16-17', exact: true });
+	async function holdFirstVerse() {
+		await word(page, JOHN_16, 1, 'SEEDPLAIN').hover();
+		await page.mouse.down();
+		await expect(page.locator('[data-passage-grip="start"]')).toBeVisible();
+		await page.mouse.up();
+		await expect(single).toBeVisible();
+	}
+	await holdFirstVerse();
+	// Only the plain seed contains a third verse. Skipping verse 17 resets the selection.
+	await word(page, '43:3:18', 0, 'SEEDPLAIN').click();
+	await expect(single).toBeHidden();
+	await expect(page.locator('[data-passage-grip]')).toHaveCount(0);
+
+	for (const action of ['setHighlight', 'removeHighlight'] as const) {
+		await holdFirstVerse();
+		await word(page, JOHN_17, 0, 'SEEDPLAIN').click();
+		await expect(pair).toBeVisible();
+		await pickColour(page, action);
+		await page.reload();
+		for (const resource of ['SEEDDE', 'SEEDPLAIN']) {
+			for (const key of [JOHN_16, JOHN_17]) {
+				await expect(verse(page, resource, key)).toBeVisible();
+				const strokes = markerStrokes(page, resource, key);
+				if (action === 'setHighlight') await expect(strokes.first()).toBeVisible();
+				else await expect(strokes).toHaveCount(0);
+				await expect(markedRuns(page, resource, key)).toHaveCount(0);
+			}
+		}
+		await expect(markerStrokes(page, 'SEEDPLAIN', '43:3:18')).toHaveCount(0);
+	}
+});
+
+async function holdMarkedWord(page: Page, target: Locator, reference: string) {
+	await page.evaluate(() => document.fonts.ready);
 	await target.hover();
-	const box = (await target.boundingBox())!;
-
-	await page.mouse.move(box.x + 4, box.y + box.height / 2);
 	await page.mouse.down();
-	await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2, { steps: 10 });
+	await expect(page.locator('[data-passage-grip="start"]')).toBeVisible();
 	await page.mouse.up();
+	await expect(
+		page.getByRole('menu', { name: `Vers Johannes ${reference} (Auszug)`, exact: true })
+	).toBeVisible();
+	await expect(swatches(page).and(page.locator('[aria-checked=true]'))).toHaveCount(1);
+}
 
-	// No palette, no menu: a drag across the text is a text selection and nothing else.
-	await expect(swatches(page)).toHaveCount(0);
-	await expect(page.getByRole('menu')).toHaveCount(0);
+async function expectGrip(page: Page, edge: 'start' | 'end', verseKey: string, index: number) {
+	const grip = page.locator(`[data-passage-grip="${edge}"]`);
+	await expect(grip).toBeVisible();
+	const marker = (await grip.boundingBox())!;
+	// A Strong button and its punctuation may be separate pieces of the same word.
+	const pieces = verse(page, 'SEEDDE', verseKey).locator(`[data-reader-word="${index}"]`);
+	const box = (await (edge === 'start' ? pieces.first() : pieces.last()).boundingBox())!;
+	const x = edge === 'start' ? box.x : box.x + box.width;
+	expect(Math.abs(marker.x + marker.width / 2 - x)).toBeLessThan(1);
+	expect(Math.abs(marker.y - box.y)).toBeLessThan(1);
+}
 
-	// And the browser's own selection still works, so the text can be copied.
-	expect(await page.evaluate(() => window.getSelection()?.toString().trim().length ?? 0)) //
-		.toBeGreaterThan(0);
+test('marking the whole verse in the same colour replaces the excerpt', async ({ page }) => {
+	await register(page, uniqueEmail());
+	await page.goto('/Joh3');
+	await page.evaluate(() => document.fonts.ready);
+	const loved = word(page, JOHN_16, 6);
+	await word(page, JOHN_16, 4).hover();
+	await dragToWord(page, loved);
+	await pickColour(page, 'setHighlight', 1);
+	await expect(loved).toHaveAttribute('data-verse-marker-run', '#D6EDCF');
+
+	await openVerseMenu(page, 'SEEDDE', JOHN_16);
+	await pickColour(page, 'setHighlight', 1);
+	async function expectWholeVerseOnly() {
+		for (const resource of ['SEEDDE', 'SEEDPLAIN']) {
+			await expect(verse(page, resource, JOHN_16)).toHaveAttribute('data-verse-marker', '#D6EDCF');
+			await expect(markedRuns(page, resource, JOHN_16)).toHaveCount(0);
+			await expect(markerStrokes(page, resource, JOHN_16, 'partial')).toHaveCount(0);
+		}
+	}
+	await expectWholeVerseOnly();
+	await page.reload();
+	await expectWholeVerseOnly();
+
+	// Removing the full mark must not reveal the earlier green excerpt.
+	await openVerseMenu(page, 'SEEDDE', JOHN_16);
+	await pickColour(page, 'removeHighlight', 1);
+	await page.reload();
+	await expect(loved).toBeVisible();
+	await expect(verse(page, 'SEEDDE', JOHN_16)).not.toHaveAttribute('data-verse-marker', /.+/);
+	await expect(markedRuns(page, 'SEEDDE', JOHN_16)).toHaveCount(0);
+});
+
+test('three yellow words split a red verse into separate ends and leave a gap when removed', async ({
+	page
+}) => {
+	await register(page, uniqueEmail());
+	await page.goto('/Joh3');
+	await page.evaluate(() => document.fonts.ready);
+	const row = verse(page, 'SEEDDE', JOHN_16);
+	const last = Number(
+		await row.locator('[data-reader-word]').last().getAttribute('data-reader-word')
+	);
+	const red = '#F8C2C2';
+	const yellow = '#FFF1C6';
+	await openVerseMenu(page, 'SEEDDE', JOHN_16);
+	await pickColour(page, 'setHighlight', 3);
+	await expect(row).toHaveAttribute('data-verse-marker', red);
+
+	// Overwrite exactly “die Welt geliebt”, ending on a Strong word.
+	const loved = word(page, JOHN_16, 6);
+	await expect(loved).toHaveAttribute('data-strong', 'G25');
+	await word(page, JOHN_16, 4).hover();
+	await dragToWord(page, loved);
+	await pickColour(page, 'setHighlight', 0);
+	async function expectSplit(middle: string | null) {
+		await expect(row).not.toHaveAttribute('data-verse-marker', /.+/);
+		await expect(markerStrokes(page, 'SEEDDE', JOHN_16)).toHaveCount(0);
+		for (let i = 0; i <= last; i++) {
+			const run = word(page, JOHN_16, i);
+			const colour = i >= 4 && i <= 6 ? middle : red;
+			if (colour) await expect(run).toHaveAttribute('data-verse-marker-run', colour);
+			else await expect(run).not.toHaveAttribute('data-verse-marker-run', /.+/);
+		}
+	}
+	await expectSplit(yellow);
+	await page.reload();
+	await expectSplit(yellow);
+
+	// Holding each remaining red mark must stop at its own boundaries.
+	for (const [start, end] of [
+		[0, 3],
+		[7, last]
+	] as const) {
+		await holdMarkedWord(page, word(page, JOHN_16, end), '3,16');
+		await expectGrip(page, 'start', JOHN_16, start);
+		await expectGrip(page, 'end', JOHN_16, end);
+		await expect(swatches(page).nth(3)).toHaveAttribute('aria-checked', 'true');
+		await page.keyboard.press('Escape');
+		await expect(page.locator('[data-passage-grip]')).toHaveCount(0);
+	}
+	await holdMarkedWord(page, loved, '3,16');
+	await expectGrip(page, 'start', JOHN_16, 4);
+	await expectGrip(page, 'end', JOHN_16, 6);
+	await pickColour(page, 'removeHighlight', 0);
+	await expectSplit(null);
+	await page.reload();
+	await expectSplit(null);
+});
+
+test('holding the second verse of a saved excerpt restores both original word boundaries', async ({
+	page
+}) => {
+	await register(page, uniqueEmail());
+	await page.goto('/Joh3');
+	await page.evaluate(() => document.fonts.ready);
+	// “seinen” in verse 16 through “Sohn” in verse 17.
+	await word(page, JOHN_16, 10).hover();
+	await dragToWord(page, word(page, JOHN_17, 4));
+	await pickColour(page, 'setHighlight');
+	await page.reload();
+	const god = word(page, JOHN_17, 1);
+	await expect(god).toHaveAttribute('data-verse-marker-run', '#FFF1C6');
+	await holdMarkedWord(page, god, '3,16-17');
+	await expectGrip(page, 'start', JOHN_16, 10);
+	await expectGrip(page, 'end', JOHN_17, 4);
+	await pickColour(page, 'removeHighlight');
+	await page.reload();
+	for (const key of [JOHN_16, JOHN_17]) {
+		await expect(verse(page, 'SEEDDE', key)).toBeVisible();
+		await expect(markedRuns(page, 'SEEDDE', key)).toHaveCount(0);
+		await expect(markerStrokes(page, 'SEEDDE', key)).toHaveCount(0);
+	}
+});
+
+test('a horizontal grip drag stays on the same line and copying uses the excerpt after editing', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('/Joh3?layout=single&tab=1.1:SEEDPLAIN:A:Joh3&active=1.1&focus=1');
+	await page.evaluate(() => document.fonts.ready);
+	const plain = (i: number) => word(page, JOHN_16, i, 'SEEDPLAIN');
+	await plain(5).hover();
+	await page.evaluate(() => {
+		const field = document.createElement('input');
+		field.value = 'Test';
+		document.body.append(field);
+		field.focus({ preventScroll: true });
+		field.select();
+	});
+	await dragToWord(page, plain(6));
+	const grip = page.locator('[data-passage-grip="start"]');
+	await expect(grip).toBeVisible();
+	const start = (await grip.boundingBox())!;
+	const dest = (await plain(3).boundingBox())!;
+	await page.mouse.move(start.x + 1, start.y - 6);
+	await page.mouse.down();
+	await page.mouse.move(dest.x + dest.width / 2, start.y - 6, { steps: 10 });
+	await page.mouse.up();
+	await page.keyboard.press('Control+c');
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('hat Gott die Welt');
+});
+
+test('a legacy exact full range still removes the original translation-specific entry', async ({
+	page
+}) => {
+	const email = uniqueEmail();
+	await register(page, email);
+	await page.goto('/Joh3');
+	const last = verse(page, 'SEEDDE', JOHN_17).locator('[data-reader-word]').last();
+	const endWord = Number(await last.getAttribute('data-reader-word'));
+	const userId = await accountId(email);
+	const { client, db } = createDb(databaseUrl(), { max: 1 });
+	try {
+		const [style] = await db
+			.insert(highlightStyles)
+			.values({ userId, color: '#123456' })
+			.returning();
+		await db.insert(verseHighlights).values({
+			userId,
+			styleId: style!.id,
+			bookId: 43,
+			chapter: 3,
+			verse: 16,
+			endVerse: 17,
+			resourceId: 'SEEDDE',
+			startWord: 0,
+			endWord
+		});
+		await page.reload();
+		await expect(markedRuns(page, 'SEEDDE', JOHN_17).first()).toBeVisible();
+		await word(page, JOHN_16, 0).hover();
+		await dragToWord(page, last);
+		await expect(
+			page.getByRole('menu', { name: 'Vers Johannes 3,16-17', exact: true })
+		).toBeVisible();
+		const active = swatches(page).and(page.locator('[aria-checked=true]'));
+		await expect(active).toHaveCount(1);
+		await active.click();
+		await expect
+			.poll(
+				async () =>
+					(await db.select().from(verseHighlights).where(eq(verseHighlights.userId, userId))).length
+			)
+			.toEqual(0);
+	} finally {
+		await client.end();
+	}
 });
 
 test('a stored word range is still painted, in its own translation only', async ({ page }) => {

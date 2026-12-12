@@ -7,8 +7,13 @@
 
 	let {
 		reference,
+		endVerse,
 		onCreated
-	}: { reference: string; onCreated: (list: { id: string; title: string }) => void } = $props();
+	}: {
+		reference: string;
+		endVerse?: number;
+		onCreated: (list: { id: string; title: string }) => void;
+	} = $props();
 	let title = $state('');
 	let pending = $state(false);
 	let message = $state('');
@@ -50,6 +55,7 @@
 >
 	<input type="hidden" name="listId" value="" />
 	<input type="hidden" name="reference" value={reference} />
+	{#if endVerse}<input type="hidden" name="endVerse" value={endVerse} />{/if}
 	<input
 		type="text"
 		name="title"

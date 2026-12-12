@@ -228,6 +228,25 @@ describe.sequential('unified document repositories', () => {
 		expect(summary!.updatedAt.getTime()).toBeGreaterThan(newCreatedAt.getTime());
 	});
 
+	it('ranks title hits ahead of newer text hits in the library and mention suggestions', async () => {
+		const word = `Wort_${randomUUID()}`;
+		const query = `${word} Licht`;
+		const make = (title: string, text = '') =>
+			createDocument(db, ownerId, { kind: 'note', title, ...prepareDocumentBody(text) });
+		const exact = await make(query);
+		const phrase = await make(`Über ${query}`);
+		const words = await make(`Licht und ${word}`);
+		const prose = await make('Nur im Inhalt', query);
+		await make(query.replace('_', 'x'));
+		for (const order of ['created', 'updated'] as const) {
+			const results = await listDocumentLibraryIndex(db, ownerId, {
+				query: query.toUpperCase(),
+				order
+			});
+			expect(results.map((row) => row.id)).toEqual([exact.id, phrase.id, words.id, prose.id]);
+		}
+	});
+
 	it('keeps a compact Bible-reference index with an idempotent legacy backfill', async () => {
 		const body = prepareDocumentBody('Joh 3,16 und 1Mo 50,26-2Mo 1,2.');
 		const indexed = await createDocument(db, ownerId, {

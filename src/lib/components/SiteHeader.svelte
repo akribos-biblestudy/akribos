@@ -189,6 +189,7 @@
 					<a href="/notes" role="menuitem" data-sveltekit-preload-data="hover"
 						>{t('nav.documents')}</a
 					>
+					<a href="/leseplaene" role="menuitem">Lesepläne</a>
 					<a href="/account" role="menuitem" data-sveltekit-preload-data="hover"
 						>{t('nav.account')}</a
 					>
@@ -206,6 +207,7 @@
 				<a href="/about" role="menuitem">{t('nav.about')}</a>
 				<a href="/downloads" role="menuitem">Bibel-Downloads</a>
 				{#if !user}
+					<a href="/leseplaene" role="menuitem">Lesepläne</a>
 					<hr />
 					<a href="/login" role="menuitem">{t('nav.login')}</a>
 				{/if}

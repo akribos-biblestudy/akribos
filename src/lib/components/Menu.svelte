@@ -31,12 +31,14 @@
 	let {
 		label,
 		minWidth = '12rem',
+		onClose,
 		children
 	}: {
 		/** Accessible name for the menu itself. */
 		label: string;
 		/** Preferred minimum width, clamped to the viewport. */
 		minWidth?: string;
+		onClose?: () => void;
 		children: Snippet;
 	} = $props();
 
@@ -44,6 +46,7 @@
 	let anchor: HTMLElement | null = null;
 	let open = $state(false);
 	let restoreFocusOnClose = true;
+	let selectionBounds: DOMRect | undefined;
 	let anchorPoint: { x: number; y: number } | undefined;
 	let portalHome: { parent: Node; next: ChildNode | null } | null = null;
 
@@ -75,20 +78,27 @@
 		target: HTMLElement,
 		{
 			focus = true,
+			bounds,
 			point,
 			portalToDialog = false
-		}: { focus?: boolean; point?: { x: number; y: number }; portalToDialog?: boolean } = {}
+		}: {
+			focus?: boolean;
+			bounds?: DOMRect;
+			point?: { x: number; y: number };
+			portalToDialog?: boolean;
+		} = {}
 	): void {
 		if (!element) return;
 		const alreadyOpen = isShowing();
 		// The anchor is a toggle: clicking the same button a second time closes its menu. Native
 		// popovers only provide outside-click dismissal, so this small bit is ours.
-		if (alreadyOpen && anchor === target && !point) {
+		if (alreadyOpen && anchor === target && !point && !bounds) {
 			close();
 			return;
 		}
 		anchor = target;
 		anchorPoint = point;
+		selectionBounds = bounds;
 		const dialog = portalToDialog ? target.closest('dialog') : null;
 		if (dialog && !dialog.contains(element)) {
 			restorePortal();
@@ -112,7 +122,8 @@
 		finishClose();
 	}
 
-	export function reposition(): void {
+	export function reposition(bounds?: DOMRect): void {
+		if (bounds) selectionBounds = bounds;
 		if (isShowing()) place();
 	}
 
@@ -156,9 +167,11 @@
 		const previous = anchor;
 		anchor = null;
 		anchorPoint = undefined;
+		selectionBounds = undefined;
 		restorePortal();
-		if (restoreFocusOnClose) previous?.focus();
+		if (restoreFocusOnClose) previous?.focus({ preventScroll: true });
 		restoreFocusOnClose = true;
+		onClose?.();
 	}
 
 	function detachDismiss(): void {
@@ -187,11 +200,11 @@
 	function place(): void {
 		if (!element || !anchor) return;
 
-		const gap = 4;
+		const gap = selectionBounds ? 52 : 4;
 		const margin = 8;
 		const target = anchorPoint
 			? { left: anchorPoint.x, top: anchorPoint.y, bottom: anchorPoint.y }
-			: anchor.getBoundingClientRect();
+			: (selectionBounds ?? anchor.getBoundingClientRect());
 
 		// Scrolled past its anchor: clamping would leave the menu pinned to the viewport edge, pointing
 		// at nothing.
@@ -202,6 +215,17 @@
 
 		const menu = element.getBoundingClientRect();
 
+		// Leave both grips and the neighbouring lines available to the mouse.
+		if (selectionBounds) {
+			const { left, right, top, bottom } = selectionBounds;
+			const side =
+				right + 26 + menu.width < window.innerWidth - margin ? right + 26 : left - menu.width - 26;
+			if (side >= margin) {
+				element.style.left = `${side}px`;
+				element.style.top = `${Math.max(margin, Math.min(window.innerHeight - menu.height - margin, (top + bottom - menu.height) / 2))}px`;
+				return;
+			}
+		}
 		let left = target.left;
 		if (left + menu.width > window.innerWidth - margin) {
 			left = window.innerWidth - menu.width - margin;

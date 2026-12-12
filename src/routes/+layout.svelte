@@ -27,6 +27,7 @@
 	import ReferenceContextMenu from '$lib/components/ReferenceContextMenu.svelte';
 	import { REFERENCE_NAVIGATION, type ReferenceNavigation } from '$lib/reader/reference-navigation';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
+	import VersionLink from '$lib/components/VersionLink.svelte';
 	import type { ReaderWorkspace } from '$lib/reader/workspace';
 	import {
 		DOCUMENT_READER_NAVIGATION,
@@ -173,7 +174,9 @@
 	const readerWorkspace = $derived(page.data.workspace as ReaderWorkspace | undefined);
 
 	const standalonePage = $derived(
-		page.url.pathname === '/about' || (page.url.pathname === '/' && !data.user)
+		page.url.pathname === '/about' ||
+			page.url.pathname === '/newsletter/unsubscribe' ||
+			(page.url.pathname === '/' && !data.user)
 	);
 </script>
 
@@ -214,6 +217,9 @@
 		/>
 
 		{@render children()}
+		{#if data.siteVersion}
+			<VersionLink version={data.siteVersion} unread={!!data.unreadNews} />
+		{/if}
 	</div>
 {/if}
 

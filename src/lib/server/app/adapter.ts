@@ -316,6 +316,7 @@ export async function appBootstrap(
 			{ id: 'sermons', label: 'Ausarbeitungen', path: '/sermons' },
 			{ id: 'lists', label: 'Stellensammlungen', path: '/lists' },
 			{ id: 'account', label: 'Konto', path: '/account' },
+			...(source.locals.user ? [{ id: 'news', label: 'Neuigkeiten', path: '/news' }] : []),
 			{ id: 'help', label: 'Hilfe', path: '/help' }
 		];
 		return response('success', 200, {

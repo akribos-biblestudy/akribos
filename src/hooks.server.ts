@@ -11,6 +11,7 @@ import { checkApiRateLimit, KEYED_LIMIT, TRUSTED_LIMIT } from '$lib/server/api/r
 import { startApiMaintenance } from '$lib/server/api/maintenance';
 import { apiError } from '$lib/server/api/errors';
 import { cleanStaleStagedFiles, failInterruptedBackupJobs } from '$lib/server/backup/jobs';
+import { startNewsWorker } from '$lib/server/news/delivery';
 import { startBackupScheduler } from '$lib/server/backup/scheduler';
 import { backfillHebrewTranslations } from '$lib/server/import/backfill-hebrew-translations';
 import { backfillDocumentBodyReferenceIndexes } from '$lib/server/repositories/document-reference-index';
@@ -109,6 +110,7 @@ export const init: ServerInit = async () => {
 	// leave the site without a scheduler until the next deploy.
 	startBackupScheduler(db);
 	startApiMaintenance(db);
+	startNewsWorker(db);
 };
 
 /**

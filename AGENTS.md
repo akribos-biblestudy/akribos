@@ -147,6 +147,24 @@ Docker und die Browser-Tests installieren dieselben Webdateien aus einem version
 prüfsummengeprüften Archiv. Für [Videoaufbereitung und Medienaktualisierungen](docs/operations.md#container-registry-and-automatic-deployment)
 gilt der dort dokumentierte Ablauf.
 
+Bedienfragen und Stichwörter verwenden dasselbe GET-Formular unter `/help?q=…`. Die Suche
+verknüpft die redaktionellen Aufgaben mit dem zugänglichen Hilfekatalog. Pro Artikel erscheint
+höchstens ein Treffer im normalen Listenformat. Web und App verwenden ihre jeweiligen Abschnittslinks.
+Die Suche läuft lokal, auch bei konfiguriertem KI-Anbieter. Eingaben stehen wie bisher in der
+Such-URL. Die Anwendung speichert keinen Frageverlauf und protokolliert nur den Anfragepfad.
+
+Die bisherige POST-Aktion `?/ask` bleibt für bereits geöffnete Formulare kompatibel.
+Nur dort werden Sitzung und Rolle vor der Auswahl und unmittelbar vor der Rückgabe erneut geprüft.
+Die optionale externe Auswahl setzt ein abgenommenes, exakt passendes Raw-Modellprofil, ein
+bestätigtes kostenloses Cloudflare-Konto und die ausdrückliche Auswahl im alten Formular voraus.
+Sie erhält nur öffentliche Karten und eine uneindeutige Frage. Adminfragen bleiben lokal.
+Vor dem einzigen Aufruf
+reserviert eine PostgreSQL-Transaktion alle Kontingente gemeinsam in `settings.help-ai-budget-v1`
+(Schlüssel der vorhandenen Tabelle). Timeout und Fehler verbrauchen die Reservierung. Änderungen an
+Modell, Format, Karten oder Kostenannahmen erfordern eine neue Abnahme. Der Offline-Vergleich unter
+`scripts/help/` verwendet ausschließlich feste synthetische Fälle. Das Betriebsverfahren,
+Tokenobergrenzen und die Referenzmessung stehen in `docs/help-questions.md`.
+
 Administrationshilfe (`audience: admin`, `/help/administration` einschließlich aller Unterseiten)
 ist ausschließlich für angemeldete Administratoren zugänglich. Direkte Aufrufe müssen die Rolle
 serverseitig prüfen. Themenübersicht, Suche, Navigation, verwandte Artikel und serialisierte
@@ -338,6 +356,28 @@ Zuordnungen nicht versehentlich entfernen. Die Zuordnung erteilt keinerlei Resso
 iOS benötigt separat eine echte signierte Application-ID und `apple-app-site-association`; solange
 kein Apple-Team/App-ID-Präfix feststeht, keinen erfundenen AASA-Eintrag veröffentlichen.
 
+## Neuigkeiten und Newsletter
+
+Die Änderungshistorie unter `/news` zeigt Gästen im Browser veröffentlichte GitHub-Releases.
+Das Konto ergänzt redaktionelle Hinweise und teilt den expliziten Lesestatus zwischen Web und App.
+Nur der erste sichtbare Eintrag der gemeinsamen Historie kann ungelesen sein. Maßgeblich sind
+`published_at DESC, id DESC` über alle Seiten, Web- und App-Releases sowie manuelle Beiträge.
+Erst nach dieser Auswahl die Lesebestätigung prüfen. Das Archiv liefert auch für bestehende Konten
+`read: true`, ohne alte Lesebestätigungen anzulegen oder zu löschen. Nur ein expliziter POST
+bestätigt genau die angezeigte ID. Zwischenzeitlich veröffentlichte Einträge bleiben ungelesen.
+Beim Abgleich in `src/lib/server/news/releases.ts` bleibt die Identität je Repository und
+GitHub-Release-ID erhalten. Auch beim Rückzug bleiben Lesebestätigungen bestehen.
+Nur manuelle Beiträge aus `/admin/news` dürfen in den Versand. Die Vorschau und der Versand
+verwenden `src/lib/mail/newsletter.ts`. Die Aktion `?/preview` speichert nichts und nur
+die Zustellung erhält den persönlichen Abmeldetoken.
+Veröffentlichen löst keine E-Mail aus. Eine gesonderte Versandaktion stellt je Beitrag einmalig
+aktive, bestätigte Abonnenten in eine dauerhafte Warteschlange. Bestehende und neue Konten
+beginnen ohne Newsletter. Ein Abmeldelink betrifft genau ein Abonnement und wird erst per POST
+wirksam. Eine neue Anmeldung macht frühere Abmeldelinks und Versandaufträge unwirksam.
+Der Worker bedient gleichzeitig wartende Newsletter reihum, auch über Batchgrenzen hinweg.
+Vor Übergabe an Brevo prüft der Worker Kontosperre, Bestätigung und Abonnement erneut. Nach einem
+unklaren Übertragungsergebnis erfolgt kein automatischer Zweitversand.
+
 ## Anmeldung und Registrierung
 
 `/login` fragt zuerst nur die normalisierte E-Mail-Adresse ab; `/register` führt in denselben Ablauf.
@@ -370,6 +410,24 @@ zum Anker zurück. Die Löschaktion erfordert die gültige Browsersitzung und di
 angezeigte Konto. Lösche Konto, Sitzungen und zugehörige Daten transaktional unter derselben
 E-Mail-Sperre wie beim Anmelden. Für die Selbstlöschung eines Administrators muss ein weiteres
 aktives Administratorkonto vorhanden sein.
+
+## Lokale Web-Konzeptprobe für Lesepläne
+
+Im Review-Worktree führt das Kontomenü zu `/leseplaene`. Pläne und Fortschritt gehören zum
+jeweiligen Browserprofil. Gast und jedes angemeldete Konto haben eigene Speicherbereiche.
+Ein Tagesabschnitt öffnet sich bevorzugt im aktiven Bibel-Tab der fokussierten Kachel und
+übernimmt die bestehende Übersetzung, Kachelanordnung und Tabgruppen. Fehlt dort eine Bibel,
+nutzt der Reader einen vorhandenen Bibel-Tab, bevor er einen neuen öffnet.
+Die Dauer ist ein fester Kalenderzeitraum ab dem Startdatum. `weekdays` folgt ISO 1–7 (Mo–So).
+Alte Pläne ohne dieses Feld erlauben alle Tage. Die Abschnitte verteilen sich auf die gewählten
+Wochentage im Zeitraum. Erst ab dem ersten Lesetermin erscheint die kompakte Zeile im Bibeltext
+für einen unpausierten Plan mit offenen Abschnitten. Unter mehreren laufenden Plänen hat der
+ausgewählte Vorrang. `Portion.day` zählt Kalendertage ab dem Startdatum, `done` speichert die
+nullbasierten Abschnittsindizes. Die Auswahlregeln und Tests liegen in `src/lib/reading-plans/`.
+
+Beide Ansichten halten das bewusste Abhaken mit dem UTC-Zeitpunkt in `completedAt` je Abschnitt
+fest. Das Zurücknehmen löscht diesen Eintrag. Ältere Haken bleiben undatiert. Geteilte Links
+übertragen die Vorlagendaten einschließlich Wochentagen. Fortschritt und Verlauf bleiben privat.
 
 ## Reader-Architektur
 
@@ -439,6 +497,10 @@ unverändert. Ohne JavaScript bleibt die bisherige Session-Auswahl als Rückfall
 Der kontogebundene HttpOnly-Cookie ist nur ein geprüfter Hinweis nach erneuter Anmeldung. Ein
 Request-Resolver hält Layout, Header, Reader und Root auf derselben tab-lokalen Auswahl; das Menü
 berechnet `isActive` daraus. Fremde URL-Ansichten initialisieren weiterhin keinen benannten Stand.
+Layout und Reader laden parallel. Das Layout schreibt seine Kompatibilitätscookies sofort nach
+dem gemeinsamen Workspace-Abruf und vor dem Warten auf zusätzliche Daten wie die Webversion.
+Sonst kann ein verzögerter Layout-Load die neue Gast-Lesestelle eines Reader-Redirects überschreiben
+und nachfolgende Tab-Änderungen als fremde Ansicht behandeln.
 
 Automatische Scroll-, Such- und Filteränderungen speichern die lokale Arbeitskopie und veröffentlichen
 nur dort veränderte Felder im benannten Stand, sofern die Ressourcenanordnung noch übereinstimmt.
@@ -649,7 +711,11 @@ Wichtige Scroll-Invarianten:
 - Der aktuelle Vers trägt `aria-current="location"`. Seine Dekoration liegt am Spaltenanfang und
   reicht von der ersten bis zur letzten Textzeile, auch wenn ein Vers sich eine Zeile mit einem
   Nachbarvers teilt. Sie verwendet dieselbe layoutneutrale Zeichenebene wie die gespeicherten
-  Markierungen.
+  Markierungen und verblasst nach zehn Sekunden. Zeichenebenen-Updates, Schrift- und
+  Größenänderungen starten die Frist nicht neu. Die semantische Lesestelle bleibt gesetzt.
+- Im fortlaufenden Reader zeigen Geräte mit Hover die Strong-Unterstreichungen für den Vers
+  unter dem Zeiger oder mit sichtbarem Tastaturfokus. Touchgeräte ohne Hover behalten den
+  dezenten Hinweis an den bedienbaren Wörtern.
 - Wenn in der ersten sichtbaren Textzeile nur noch das Ende eines vorher begonnenen Verses steht,
   bestimmt der erste auf derselben Zeile neu beginnende Vers die Lesestelle. `firstVisibleVerse()`
   prüft dafür die tatsächlichen Inline-Fragmente aus `getClientRects()`; eine gemeinsame Bounding-Box
@@ -788,20 +854,34 @@ kompakten Knopf, niemals an einer die gesamte leere Kachel füllenden Klickfläc
 nach dem Rendern und bei Größenänderungen gegen den sichtbaren Viewport. Kategorien werden auf
 schmalen Bildschirmen umgebrochen und bleiben ohne horizontales Scrollen erreichbar.
 
-Eine Markierung (`verse_highlights`) gilt entweder für den ganzen Vers und damit für alle
-Übersetzungen (`resource_id`, `start_word`, `end_word` alle `NULL` — das ist auch die Form, in der
-jede Markierung aus der Zeit vor dieser Unterscheidung existiert und weiterhin funktioniert), oder für
-einen Wortbereich innerhalb genau einer Übersetzung (`resource_id` gesetzt, `start_word`/`end_word`
-inklusiv und 0-basiert). Zwei sich überlappende, aber nicht exakt gleiche Bereiche sind unabhängige
-Zeilen und malen sich beim Rendern einfach übereinander; es findet keine Zusammenführung statt. Ein
-Wort ist dabei kein eigenes Segment, sondern ein Lauf ohne Leerzeichen in der von `segmentsToText()`
+Eine Markierung (`verse_highlights`) gilt für den ganzen Vers in allen Übersetzungen
+(`resource_id`, `start_word` und `end_word` sind `NULL`) oder für einen Wortbereich einer
+Übersetzung (inklusive Grenzen ab 0). Pro Wort gilt genau eine Farbe. Die jüngste Änderung gewinnt.
+`resolveHighlights()` in `src/lib/bible/highlight-layout.ts` dient der Kapitelantwort für Web und App,
+der direkten Web-Vorschau und dem Speichern. Es teilt überschriebene Bereiche und verbindet angrenzende
+Wortbereiche desselben Stils. Alte Überlagerungen werden in Schreibreihenfolge aufgelöst.
+Ein GET schreibt nichts. Änderungen am Kapitel sperren die Kontozeile und speichern die
+verbliebenen Bereiche der betroffenen Übersetzungen atomar.
+
+Wird ein ganzer Vers in einer Übersetzung teilweise überschrieben, schließt
+`verse_highlight_exclusions` diese Übersetzung von der gemeinsamen Farbe aus. Die Reststücke
+erhalten eigene Wortgrenzen. Auch nach Löschen des letzten Stücks bleibt die Lücke frei.
+Eine erneute Ganzversfärbung ersetzt betroffene Bereiche in lesbaren Übersetzungen und setzt
+die Ausnahmen zurück. Gemeinsame Markierungen sind deshalb auch im Web nach Ressource
+nachzuschlagen. Die Markierungsübersicht berücksichtigt die Ausnahme der gewählten Bibel.
+
+Ein Wort entspricht einem Lauf ohne Leerzeichen in der von `segmentsToText()`
 erzeugten Reihenfolge — `countVerseWords()`/`highlightSegment()` in `src/lib/bible/segments.ts` zählen
 und färben danach, damit ein direkt angehängtes Satzzeichen zum selben Wort wie das Tag-Wort davor
-zählt. `VerseMenu.openForSelection()` öffnet dieselbe Menü-Instanz für eine Wortauswahl statt für einen
-Versnummer-Klick; sie zeigt dann nur die Farbfelder, skaliert auf genau diesen Bereich. Deckt die
-Auswahl den kompletten Vers ab, behandelt der Reader sie wie den bisherigen Versnummer-Klick
-(`resource_id` bleibt `NULL`) — das entscheidet sowohl der Client (`+page.svelte`) als auch, erneut,
-der Server in `setVerseHighlight()`, der eine Auswahl nie ungeprüft persistiert. `VerseText.svelte`
+zählt. `VerseMenu.openAt()` öffnet dieselbe Menü-Instanz für Verse und Auszüge. Ein
+durchgehend vollständiger Bereich verwendet die übersetzungsübergreifende Versmarkierung
+ohne Wortfelder, ein Auszug die beiden inklusiven Grenzen in genau einer Übersetzung.
+`endVerse` benennt bei einem Bereich den letzten ausgewählten Datensatz. Ein bereits im
+Druck zusammengefasster Vers darf allein durch seine Bereichsangabe keine weiteren Einträge
+erzeugen. Die serverseitige Prüfung der Wortgrenzen in `setVerseHighlight()` bleibt erforderlich.
+Für bereits gespeicherte übersetzungsspezifische Bereiche bleiben auch bei vollständiger
+Abdeckung die originalen Wortgrenzen zum Bearbeiten und Löschen erhalten.
+`VerseText.svelte`
 erhält dafür optional `highlights` (Bereiche mit Farbe) und `wordOffset`; letzteres hält den
 Wortindex über `splitVerseLead()`s Aufteilung in Vers-Anfang und -Rest hinweg konsistent.
 `paintVerseMarkers` zeichnet aus den Browser-Textrechtecken des Bibeltexts pro markiertem Bereich
@@ -811,18 +891,29 @@ Dekoration unabhängig. Der ResizeObserver beobachtet die Border-Box, weil ein v
 Kapitel den oberen Innenabstand des Nachfolgers ändert. Größen-, Schrift- und Markierungsänderungen
 lösen eine Neuberechnung aus. Bis zur Berechnung und bei deaktiviertem JavaScript zeigt der Browser
 statische Farbflächen.
-Auf Touch-Geräten darf das Auswahlmenü weder den Fokus übernehmen noch die native Browserauswahl
-löschen: Die Auswahlgriffe bleiben dadurch verstellbar, und jedes weitere `selectionchange`
-aktualisiert denselben Menüzustand auf den verlängerten oder verkürzten Wortbereich. Bei einer
-Mausauswahl darf `selectionchange` das Menü dagegen nie öffnen; erst `mouseup` signalisiert, dass die
-Auswahl abgeschlossen ist. Die Unterscheidung folgt dem tatsächlichen `PointerEvent.pointerType`,
-nicht allein einem Media Query, damit auch Touchscreen-Desktops mit Maus korrekt funktionieren.
+Die lokale Mausauswahl in `src/lib/reader/mouse-passage.ts` bindet eine Auswahl an das
+gerenderte Kapitel einer Bibelkachel. `data-reader-word` verwendet die Anzeigeindizes von
+`highlightSegment()`. Strong-Positionen zählen nur getaggte Wörter und sind davon unabhängig.
+Direktes Ziehen wählt wortweise aus. Im Wortzwischenraum zählt an beiden Grenzen
+das in Zugrichtung innen liegende Wort, auch bei Richtungswechsel, Umbruch und Griffen.
+Beim ruhigen Halten gilt das nächstgelegene Wort. Fußnoten bleiben eigenständig.
+Gedrückthalten auf einem markierten Wort öffnet den exakten sichtbaren Bereich dieser Übersetzung.
+Sonst wählt Halten den ganzen Vers. Erneutes Halten im bereits gewählten
+Bereich wählt ein Wort. Die beiden Griffe verändern dieselben Grenzen. Nur vollständige Verse
+lassen sich per Klick um direkte Nachbarn erweitern. Ein Sprung löscht die Auswahl. Ein kurzer
+Strong-Klick öffnet das Lexikon. Nach Ziehen oder Halten wird nur der zugehörige Klick abgefangen.
+Das Menü öffnet beim Loslassen. Die temporäre Fläche über die CSS Highlight API ist unabhängig
+von gespeicherten Markierungen. Kopieren und Notizzitate übernehmen den ausgewählten Text,
+Sammlungen alle betroffenen Verse. Die native Touch-Auswahl, Tastaturbedienung und modifizierte
+Links bleiben erhalten. Entscheidend ist `PointerEvent.pointerType` auch bei Hybridgeräten.
 
 Stellensammlungen prüfen eingegebene Kapitel gegen den kanonischen Buchumfang. Ein Versbereich
 innerhalb eines Kapitels wird vollständig und atomar übernommen; bereits vorhandene Verse bleiben
 erhalten. Die Zeile der Sammlung serialisiert die Positionsvergabe bei parallelen Ergänzungen.
 Eine neue Stellensammlung aus dem Versmenü verlangt einen getrimmten Titel mit höchstens 300 Zeichen.
-Anlage und erster Vers werden in derselben Transaktion gespeichert.
+Anlage und alle ausgewählten Verse werden in derselben Transaktion gespeichert. Beim Abwählen
+in geteilten Sammlungen verschwinden im Reader nur die vom Server tatsächlich entfernten Stellen.
+Fremde Beiträge anderer Mitglieder bleiben gemäß der bestehenden Berechtigungsprüfung erhalten.
 `NoteEditor` sendet höchstens eine Anfrage gleichzeitig und bestätigt nur deren HTML-Momentaufnahme.
 Später getippter Text bleibt sichtbar und ungespeichert. Die Kommentar-Action liefert dafür die
 angelegte Kommentar-ID zurück; ein weiterer Save aktualisiert nur diesen Kommentar des gleichen
@@ -862,7 +953,9 @@ Der Jahresfilter wird vor Buchverteilung und Pagination angewendet und bleibt in
 Seiten- und Rückkehrlinks erhalten. Die angebotenen Jahre folgen den übrigen Filtern außer dem
 Buchfilter; ein ausdrücklich gewähltes Jahr bleibt auch bei leerem Ergebnis auswählbar.
 Die Notizbibliothek liefert höchstens 24 Notizkarten je URL-Seite (`page`), nach allen Filtern
-einschließlich der abgeleiteten Fließtextstellen. Die Reihenfolge folgt `created_at` absteigend, bei
+einschließlich der abgeleiteten Fließtextstellen. Suchergebnisse priorisieren vor der Seitenauswahl exakte Titel, die Wortfolge im Titel und
+sämtliche Suchwörter im Titel in beliebiger Reihenfolge vor Fließtext- und Tagtreffern. Innerhalb
+jeder Treffergruppe und ohne Suchbegriff folgt die Reihenfolge `created_at` absteigend, bei
 gleichem Zeitpunkt der stabilen ID absteigend, bereits vor der Seitenauswahl. Bearbeiten ändert die
 Position nicht. Karten, Listenansicht und Dokumentdetails zeigen das Erstellungsdatum zusätzlich zum
 Änderungsdatum. Ungültige Seitennummern werden begrenzt; Filterlinks
@@ -1247,7 +1340,8 @@ Papierkorb und Wechsel zu Notizen lassen Anlagen ruhen; Wiederherstellung bezieh
 machen sie erneut zugänglich. Physisches Dokument-/Kontolöschen löscht die Dateien per Cascade.
 Anlagen sind weder Bestandteil öffentlicher Notizen noch der Markdown-/Word-/PDF-Exporte.
 Die interne Dokumentbibliotheks-API filtert anhand derselben kompakten Stellenprojektion wie die
-Notizbibliothek, behält aber ihre Sortierung nach Änderungsdatum. Erst nach allen Filtern lädt sie
+Notizbibliothek. Sie verwendet dieselbe Titelrelevanz vor ihrer eigenen Sortierung nach
+Änderungsdatum, auch für die ersten acht Vorschläge des @-Menüs. Erst nach allen Filtern lädt sie
 höchstens 100 Vorschauen; vollständige Körper werden bei aktueller Parser-Version nicht erneut gelesen
 oder geparst. Fehlende/veraltete Projektionen bleiben während rollender Deployments im Speicher
 rekonstruierbar, ohne GET-Schreibzugriffe. Das Ausarbeitungsboard liest nur Workflow-Metadaten und

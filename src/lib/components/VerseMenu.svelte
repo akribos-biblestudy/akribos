@@ -7,6 +7,9 @@
 		label: string;
 		path: string;
 		text: string;
+		endVerse?: number;
+		words?: { resourceId: string; startWord: number; endWord: number };
+		listReferences?: string[];
 	};
 </script>
 
@@ -36,12 +39,14 @@
 		marks,
 		/** The reader's own highlight palette, in display order. */
 		highlightStyles,
+		onClose,
 		onInsertVerseInNote
 	}: {
 		lists: { id: string; title: string }[];
 		signedIn: boolean;
 		marks: Set<string>;
 		highlightStyles: { id: string; color: string; name: string | null }[];
+		onClose?: () => void;
 		onInsertVerseInNote?: (quotation: BibleQuotation) => void | Promise<void>;
 	} = $props();
 
@@ -68,7 +73,8 @@
 		next: VerseContext,
 		highlight: string | null,
 		onChange: (styleId: string | null) => void,
-		resource: { id: string; name: string }
+		resource: { id: string; name: string },
+		placement?: { bounds: DOMRect; focus: boolean }
 	): void {
 		context = next;
 		source =
@@ -81,7 +87,15 @@
 		collectionsOpen = false;
 		// The anchored menu measures its contents and focuses its first item synchronously.
 		flushSync();
-		menu?.openAt(anchor);
+		menu?.openAt(anchor, placement);
+	}
+
+	export function reposition(bounds: DOMRect) {
+		menu?.reposition(bounds);
+	}
+
+	export function close() {
+		menu?.close();
 	}
 
 	function insertVerseInNote(): void {
@@ -99,21 +113,26 @@
 	}
 
 	async function copy(what: 'text' | 'link', value: string): Promise<void> {
+		const original = context;
 		try {
 			await navigator.clipboard.writeText(value);
+			if (context !== original) return;
 			copied = what;
 		} catch {
 			// A denied clipboard permission is not worth an error message; the menu just stays open.
 			return;
 		}
-		setTimeout(() => menu?.close(), 700);
+		setTimeout(() => {
+			if (context === original) menu?.close();
+		}, 700);
 	}
 
-	/** Optimistic, so the check mark flips at once instead of after a chapter reload. */
-	function mark(listId: string, present: boolean): void {
-		if (!context) return;
-		if (present) marks.add(`${context.reference}:${listId}`);
-		else marks.delete(`${context.reference}:${listId}`);
+	const listReferences = $derived(context?.listReferences ?? (context ? [context.reference] : []));
+	function mark(listId: string, present: boolean, references: string[]): void {
+		for (const ref of references) {
+			if (present) marks.add(`${ref}:${listId}`);
+			else marks.delete(`${ref}:${listId}`);
+		}
 	}
 
 	/** Clicking the active swatch again clears the highlight instead of re-picking the same colour. */
@@ -127,6 +146,7 @@
 
 <Menu
 	bind:this={menu}
+	{onClose}
 	label={context ? t('verse.menu', { reference: context.label }) : ''}
 	minWidth={signedIn ? '20rem' : undefined}
 >
@@ -153,6 +173,14 @@
 						}}
 					>
 						<input type="hidden" name="reference" value={context.reference} />
+						{#if context.endVerse}
+							<input type="hidden" name="endVerse" value={context.endVerse} />
+						{/if}
+						{#if context.words}
+							<input type="hidden" name="resourceId" value={context.words.resourceId} />
+							<input type="hidden" name="startWord" value={context.words.startWord} />
+							<input type="hidden" name="endWord" value={context.words.endWord} />
+						{/if}
 						{#if !active}<input type="hidden" name="styleId" value={style.id} />{/if}
 						<button
 							type="submit"
@@ -182,7 +210,11 @@
 					})
 				)}
 		>
-			{copied === 'text' ? t('action.copied') : t('verse.copyText')}
+			{copied === 'text'
+				? t('action.copied')
+				: context.words || context.endVerse
+					? t('verse.copySelection')
+					: t('verse.copyText')}
 		</button>
 
 		<button type="button" role="menuitem" onclick={() => copy('link', linkUrl)}>
@@ -227,8 +259,9 @@
 				{#if collectionsOpen}
 					<NewVerseListForm
 						reference={context.reference}
+						endVerse={context.endVerse}
 						onCreated={(list) => {
-							mark(list.id, true);
+							mark(list.id, true, listReferences);
 							recentLists = [list, ...recentLists.filter((item) => item.id !== list.id)].slice(
 								0,
 								10
@@ -238,18 +271,28 @@
 					/>
 				{/if}
 				{#each recentLists as list (list.id)}
-					{@const present = marks.has(`${context.reference}:${list.id}`)}
+					{@const present = listReferences.every((ref) => marks.has(`${ref}:${list.id}`))}
 					<form
 						method="POST"
 						action={present ? '?/removeFromList' : '?/addToList'}
 						role="none"
 						use:enhance={() => {
-							mark(list.id, !present);
+							const submitted = listReferences;
+							const removing = present;
 							menu?.close();
 							return async ({ result, update }) => {
 								// These actions update the collection's timestamp on success without moving
 								// the reader. Reflect that order in the next menu opening.
 								if (result.type === 'success') {
+									// Collaborators may only remove the verses they contributed.
+									const removed = result.data?.removedReferences;
+									if (!removing) mark(list.id, true, submitted);
+									else if (Array.isArray(removed))
+										mark(
+											list.id,
+											false,
+											submitted.filter((ref) => removed.includes(ref))
+										);
 									const updated = recentLists.find((item) => item.id === list.id);
 									if (updated) {
 										recentLists = [updated, ...recentLists.filter((item) => item.id !== list.id)];
@@ -261,6 +304,11 @@
 						}}
 					>
 						<input type="hidden" name="listId" value={list.id} />
+						{#if context.endVerse}<input
+								type="hidden"
+								name="endVerse"
+								value={context.endVerse}
+							/>{/if}
 						<input type="hidden" name="reference" value={context.reference} />
 						<button
 							type="submit"

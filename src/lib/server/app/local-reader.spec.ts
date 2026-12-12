@@ -30,6 +30,10 @@ const mock = vi.hoisted(() => ({
 	update: vi.fn(),
 	font: vi.fn()
 }));
+vi.mock('../news/posts', () => ({
+	newestUnread: async () => null,
+	latestWebReleaseTag: async () => null
+}));
 vi.mock('../db', () => ({ getDb: () => ({}) }));
 vi.mock('../repositories/resources', () => ({
 	listReaderResources: mock.resources,
@@ -181,6 +185,14 @@ beforeEach(() => {
 });
 
 describe('native local Reader mode', () => {
+	it('keeps the native account-only news screen behind sign-in', async () => {
+		const source = event('/news', { guest: true });
+		expect(await (await appPage(source)).json()).toMatchObject({
+			type: 'redirect',
+			location: '/login?redirectTo=%2Fnews'
+		});
+		expectNoWorkspaceAccess(source);
+	});
 	it('bootstrap ignores legacy/cookie/previously resolved browser state and retains identity/preferences', async () => {
 		const source = event('/');
 		source.locals.readerWorkspaceContext = Promise.resolve({
