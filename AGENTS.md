@@ -862,7 +862,9 @@ Der Jahresfilter wird vor Buchverteilung und Pagination angewendet und bleibt in
 Seiten- und Rückkehrlinks erhalten. Die angebotenen Jahre folgen den übrigen Filtern außer dem
 Buchfilter; ein ausdrücklich gewähltes Jahr bleibt auch bei leerem Ergebnis auswählbar.
 Die Notizbibliothek liefert höchstens 24 Notizkarten je URL-Seite (`page`), nach allen Filtern
-einschließlich der abgeleiteten Fließtextstellen. Die Reihenfolge folgt `created_at` absteigend, bei
+einschließlich der abgeleiteten Fließtextstellen. Suchergebnisse priorisieren vor der Seitenauswahl exakte Titel, die Wortfolge im Titel und
+sämtliche Suchwörter im Titel in beliebiger Reihenfolge vor Fließtext- und Tagtreffern. Innerhalb
+jeder Treffergruppe und ohne Suchbegriff folgt die Reihenfolge `created_at` absteigend, bei
 gleichem Zeitpunkt der stabilen ID absteigend, bereits vor der Seitenauswahl. Bearbeiten ändert die
 Position nicht. Karten, Listenansicht und Dokumentdetails zeigen das Erstellungsdatum zusätzlich zum
 Änderungsdatum. Ungültige Seitennummern werden begrenzt; Filterlinks
@@ -1247,7 +1249,8 @@ Papierkorb und Wechsel zu Notizen lassen Anlagen ruhen; Wiederherstellung bezieh
 machen sie erneut zugänglich. Physisches Dokument-/Kontolöschen löscht die Dateien per Cascade.
 Anlagen sind weder Bestandteil öffentlicher Notizen noch der Markdown-/Word-/PDF-Exporte.
 Die interne Dokumentbibliotheks-API filtert anhand derselben kompakten Stellenprojektion wie die
-Notizbibliothek, behält aber ihre Sortierung nach Änderungsdatum. Erst nach allen Filtern lädt sie
+Notizbibliothek. Sie verwendet dieselbe Titelrelevanz vor ihrer eigenen Sortierung nach
+Änderungsdatum, auch für die ersten acht Vorschläge des @-Menüs. Erst nach allen Filtern lädt sie
 höchstens 100 Vorschauen; vollständige Körper werden bei aktueller Parser-Version nicht erneut gelesen
 oder geparst. Fehlende/veraltete Projektionen bleiben während rollender Deployments im Speicher
 rekonstruierbar, ohne GET-Schreibzugriffe. Das Ausarbeitungsboard liest nur Workflow-Metadaten und
