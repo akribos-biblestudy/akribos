@@ -1,8 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { GuideAnswer } from '$lib/server/help/questions';
-	let { form }: { form?: { question?: string; answer?: GuideAnswer; message?: string } | null } =
-		$props();
+	let {
+		form,
+		aiAvailable
+	}: {
+		form?: { question?: string; answer?: GuideAnswer; message?: string } | null;
+		aiAvailable: boolean;
+	} = $props();
 	const examples = [
 		'Wie lese ich zwei Bibeln nebeneinander?',
 		'Wie vergrößere ich die Schrift am Handy?',
@@ -26,6 +31,13 @@
 			/>
 			<button class="submit">Anleitung finden</button>
 		</div>
+		{#if aiAvailable}
+			<label class="consent"
+				><input type="checkbox" name="ai" value="cloudflare" />
+				KI unterstützt die Auswahl bei unklarem Treffer. Meine Frage und öffentliche Anleitungen werden
+				dazu an Cloudflare gesendet. Bitte keine privaten Angaben eingeben.
+			</label>
+		{/if}
 		<div class="examples" aria-label="Beispielfragen">
 			{#each examples as example (example)}
 				<button name="example" value={example} formnovalidate>{example}</button>
@@ -92,6 +104,12 @@
 		margin-bottom: 0.35rem;
 	}
 	.entry,
+	.consent {
+		margin-block: 0.8rem;
+	}
+	.consent input {
+		margin-inline-end: 0.3rem;
+	}
 	.examples {
 		display: flex;
 		flex-wrap: wrap;
@@ -111,6 +129,12 @@
 		background: var(--color-accent-700);
 		color: white;
 		font-weight: 600;
+	}
+	.consent {
+		margin-block: 0.8rem;
+	}
+	.consent input {
+		margin-inline-end: 0.3rem;
 	}
 	.examples {
 		margin-top: 0.65rem;

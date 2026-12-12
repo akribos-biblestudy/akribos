@@ -12,11 +12,28 @@ const vite = await createServer({
 	logLevel: 'error'
 });
 try {
-	const { batch, compare } = await vite.ssrLoadModule('/scripts/help/benchmark.ts');
+	const {
+		batch,
+		compare,
+		HELP_MODEL: model,
+		HELP_PROFILE: profile
+	} = await vite.ssrLoadModule('/scripts/help/benchmark.ts');
 	if (command === 'export') {
-		await writeFile(filename, JSON.stringify(batch(), null, 2) + '\n', { flag: 'wx' });
+		await writeFile(filename, JSON.stringify({ model, profile, cases: batch() }, null, 2) + '\n', {
+			flag: 'wx'
+		});
 	} else {
-		console.log(JSON.stringify(compare(JSON.parse(await readFile(filename, 'utf8'))), null, 2));
+		const input = JSON.parse(await readFile(filename, 'utf8'));
+		if (input.model !== model || input.profile !== profile)
+			throw new Error('Das Modell oder Anfrageprofil passt nicht zu diesem Vergleich.');
+		const result = compare(input.decisions);
+		console.log(
+			JSON.stringify(
+				{ ...result, model, ...(result.benefit ? { approval: profile } : {}) },
+				null,
+				2
+			)
+		);
 	}
 } finally {
 	await vite.close();

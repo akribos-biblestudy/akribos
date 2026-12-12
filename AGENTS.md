@@ -150,9 +150,15 @@ gilt der dort dokumentierte Ablauf.
 Bedienfragen laufen über das POST-Formular auf `/help`. Der serverseitige Aufgabenindex
 in `src/lib/server/help/` verknüpft vollständige redaktionelle Schrittfolgen mit den kanonischen
 Abschnittsankern. Prüfe die gültige Sitzung und Rolle vor der Auswahl und unmittelbar vor der
-Rückgabe rollenabhängiger Antworten. Freitext darf weder in URLs noch in Logs oder externe
-Modellaufrufe gelangen. Der Modellvergleich unter `scripts/help/` verwendet ausschließlich feste
-synthetische Fälle und öffentliche Karten. Ablauf und Referenzmessung stehen in `docs/help-questions.md`.
+Rückgabe rollenabhängiger Antworten. Freitext bleibt aus URLs, Logs und Datenbank. Die optionale
+externe Auswahl setzt ein abgenommenes, exakt passendes Raw-Modellprofil, ein bestätigtes kostenloses
+Cloudflare-Konto und die ausdrückliche Auswahl im Formular voraus. Sie erhält nur öffentliche Karten,
+eine uneindeutige Frage und den Bereich Hilfe. Adminfragen bleiben lokal. Vor dem einzigen Aufruf
+reserviert eine PostgreSQL-Transaktion alle Kontingente gemeinsam in `settings.help-ai-budget-v1`
+(Schlüssel der vorhandenen Tabelle). Timeout und Fehler verbrauchen die Reservierung. Änderungen an
+Modell, Format, Karten oder Kostenannahmen erfordern eine neue Abnahme. Der Offline-Vergleich unter
+`scripts/help/` verwendet ausschließlich feste synthetische Fälle. Das Betriebsverfahren,
+Tokenobergrenzen und die Referenzmessung stehen in `docs/help-questions.md`.
 
 Administrationshilfe (`audience: admin`, `/help/administration` einschließlich aller Unterseiten)
 ist ausschließlich für angemeldete Administratoren zugänglich. Direkte Aufrufe müssen die Rolle

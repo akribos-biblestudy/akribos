@@ -25,6 +25,7 @@ function event(path: string, user: HelpViewer) {
 	const [, , topic, article] = path.split('/');
 	return {
 		url: new URL(path, 'https://example.test'),
+		request: new Request(new URL(path, 'https://example.test')),
 		params: { topic, article },
 		locals: { user },
 		setHeaders: vi.fn()

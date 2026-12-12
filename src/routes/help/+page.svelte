@@ -76,7 +76,7 @@
 			</section>
 		{/if}
 
-		<QuestionHelp {form} />
+		<QuestionHelp {form} aiAvailable={data.aiAvailable} />
 
 		<section id="themen" class="topic-section" aria-labelledby="topics-title">
 			<h2 id="topics-title">Hilfethemen</h2>

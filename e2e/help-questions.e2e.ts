@@ -18,8 +18,9 @@ test('Bedienhilfe answers on a phone, quotes sources and keeps questions out of 
 	await expect(page.locator('#werke-tabs-und-layouts--schnellstart')).toBeInViewport();
 
 	await page.goto('/help');
-	await page.getByLabel('Deine Frage zur Bedienung').fill('Wie wird man laut Bibel gerecht?');
-	await page.getByRole('button', { name: 'Anleitung finden' }).click();
+	const field = page.getByLabel('Deine Frage zur Bedienung');
+	await field.fill('Wie wird man laut Bibel gerecht?');
+	await field.press('Enter');
 	await expect(help.getByText('Gib zum Beispiel „gerecht“', { exact: false })).toBeVisible();
 	await expect(help.locator('ol li')).toHaveCount(4);
 	expect(page.url()).not.toContain('gerecht');
@@ -31,7 +32,7 @@ test('Bedienhilfe rechecks admin access and returns private responses', async ({
 	request,
 	baseURL
 }) => {
-	const form = { question: 'Sofort-Backup herunterladen' };
+	const form = { question: 'Sofort-Backup herunterladen', ai: 'cloudflare' };
 	const headers = {
 		origin: new URL(baseURL!).origin,
 		accept: 'application/json',
@@ -58,6 +59,7 @@ test('Bedienhilfe rechecks admin access and returns private responses', async ({
 		await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
 		await expect(page).not.toHaveURL(/\/login/);
 		await page.goto('/help');
+		await expect(page.locator('input[name=ai]')).toHaveCount(0);
 		await page.getByLabel('Deine Frage zur Bedienung').fill(form.question);
 		await page.getByRole('button', { name: 'Anleitung finden' }).click();
 		await expect(page.locator('.answer')).toBeVisible();

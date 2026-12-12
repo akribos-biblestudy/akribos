@@ -4,6 +4,7 @@ import { searchHelp } from '$lib/help/search';
 import type { HelpArticle } from '$lib/help/types';
 import type { HelpViewer } from './access';
 import { guideCards, type GuideCard } from './guide-cards';
+import { publicCandidates, type AnswerChoice } from './ai-selector';
 
 type HelpLink = { title: string; href: string };
 export type GuideAnswer =
@@ -176,11 +177,30 @@ export function answerHelpQuestion(
 export async function answerForCurrentViewer(
 	question: string,
 	readViewer: () => Promise<HelpViewer>,
-	study = false
+	study = false,
+	select?: (question: string, local: GuideAnswer) => Promise<AnswerChoice | null>
 ): Promise<GuideAnswer> {
 	const before = await readViewer();
-	const answer = answerHelpQuestion(question, before, study);
-	if (!before) return answer;
+	const local = answerHelpQuestion(question, before, study);
+	if (!before) return local;
+	let answer = local;
+	if (select && local.kind === 'unknown') {
+		const candidates = publicCandidates(question, local);
+		const choice = candidates.length ? await select(question, local) : null;
+		if (choice?.kind === 'guide') {
+			const card = candidates.find((item) => item.id === choice.id);
+			if (card)
+				answer = renderCard(
+					card,
+					getHelpArticles(),
+					choice.start !== undefined && choice.end !== undefined
+						? question.slice(choice.start, choice.end)
+						: undefined
+				);
+		} else if (choice?.kind === 'outOfScope') {
+			answer = { kind: 'outOfScope', links: [] };
+		}
+	}
 	const after = await readViewer();
 	return after?.role === before.role ? answer : answerHelpQuestion(question, after, study);
 }
