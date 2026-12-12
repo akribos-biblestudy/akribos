@@ -1750,6 +1750,10 @@
 				if (!state) return false;
 				recordTabVisit(column, { kind: 'reference', reference: { ...reference } });
 				clearTabSearch(column.activeTab.id);
+				// Scrolling can leave the loaded route unchanged. An explicit jump back to that
+				// chapter must still realign the stream, even if its server signature repeats.
+				if (!reference.verse && sameReference(column.activeTab.reference, reference))
+					streamSignature = '';
 				await goto(readerUrl(referencePath(reference), state), {
 					invalidateAll: true,
 					noScroll: true
@@ -2027,13 +2031,20 @@
 		columnStreams = data.columns.map((column, index) => {
 			const key = nextStreamKeys[index]!;
 			const cached = streamsByTab.get(key);
-			const containsTarget = cached?.chapters.some(
-				(chapter) =>
-					chapter.reference.book === column.activeTab.reference.book &&
-					chapter.reference.chapter === column.activeTab.reference.chapter
+			const target = column.activeTab.reference;
+			// A chapter jump starts at scrollTop 0, including its heading. If the target was
+			// only prefetched further down, start with the chapter returned by navigation.
+			// A restored tab has its own pixel offset and a verse has an explicit DOM anchor.
+			const restoreOffset =
+				sameReference(referencesByTab.get(key), target) && scrollTopsByTab.has(key);
+			const reusable = cached?.chapters.some(
+				(chapter, position) =>
+					(position === 0 || target.verse != null || restoreOffset) &&
+					chapter.reference.book === target.book &&
+					chapter.reference.chapter === target.chapter
 			);
-			reusedStreams[index] = Boolean(cached && containsTarget);
-			const stream = cached && containsTarget ? cached : columnStreamFromInitial(column);
+			reusedStreams[index] = Boolean(reusable);
+			const stream = cached && reusable ? cached : columnStreamFromInitial(column);
 			stream.loadingPrevious = false;
 			stream.loadingNext = false;
 			cacheStream(key, stream);
@@ -2465,11 +2476,13 @@
 			)
 				continue;
 			const column = flowColumns[index];
-			const target = column && findVerseElement(column, anchor.dataset.verseKey, anchorVerse);
 			if (!column) continue;
+			const [book, chapter] = anchor.dataset.verseKey.split(':').map(Number);
+			const target = findVerseElement(column, anchor.dataset.verseKey, anchorVerse);
 			if (!target) {
-				const [book, chapter] = anchor.dataset.verseKey.split(':').map(Number);
-				if (book && chapter) {
+				// Sparse commentaries may have no entry for the verse. Reloading an already
+				// present chapter would trigger another sync after each next-chapter preload.
+				if (book && chapter && !column.querySelector(`[data-chapter-key="${book}:${chapter}"]`)) {
 					void resetColumnStream(index, { book, chapter, verse: anchorVerse });
 				}
 				continue;
@@ -2480,7 +2493,6 @@
 			// same element keeps being found here and nothing happens. That is what lets a long comment be
 			// read on its own without dragging the Bible text along, and vice versa: the target only jumps
 			// once the reader actually crosses into the next range.
-			const [book, chapter] = anchor.dataset.verseKey.split(':').map(Number);
 			if (trackAddress && book && chapter) {
 				visibleReferences[index] = { book, chapter, verse: anchorVerse };
 			}

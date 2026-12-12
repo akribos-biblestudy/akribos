@@ -1055,6 +1055,26 @@ test('the verse menu opens where the browser has no popover API', async ({ page 
 	await expect(menu).toHaveCount(0);
 });
 
+test('a linked commentary without the verse does not reload the same chapter in a loop', async ({
+	page
+}) => {
+	await useCommentaryColumn(page);
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (
+			url.pathname.startsWith('/api/reader/1/') &&
+			url.searchParams.get('resource') === 'SEEDCOMMENTARY'
+		)
+			requests.push(url.pathname);
+	});
+	await page.goto('/1Mo1');
+	const commentary = page.locator('.flow-column[data-resource-id="SEEDCOMMENTARY"]');
+	await expect(commentary.locator('[data-chapter-key="1:2"]')).toBeAttached();
+	// The initial response already contains chapter 1. Its missing comment cannot be fixed by a refetch.
+	expect(requests).not.toContain('/api/reader/1/1');
+});
+
 test('flowing text preloads the next chapter for endless scrolling', async ({ page }) => {
 	await page.goto('/Joh3');
 	await expect(page.locator('[data-chapter-key="43:4"]').first()).toBeAttached();

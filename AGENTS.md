@@ -436,6 +436,11 @@ für einen unpausierten Plan mit offenen Abschnitten. Unter mehreren laufenden P
 ausgewählte Vorrang. `Portion.day` zählt Kalendertage ab dem Startdatum, `done` speichert die
 nullbasierten Abschnittsindizes. Die Auswahlregeln und Tests liegen in `src/lib/reading-plans/`.
 
+Die Leseplanzeile zeigt außerhalb des Tagesabschnitts „Zum Abschnitt“ und darin nur „Gelesen“.
+„Gelesen“ aktualisiert den Fortschritt ohne Navigation. Den Sprung zum ersten Kapitel führt der
+Reader höchstens einmal gleichzeitig aus, damit ein Doppelklick keine zweite Arbeitsbereichsänderung
+mit einer inzwischen veralteten Ansicht startet.
+
 Beide Ansichten halten das bewusste Abhaken mit dem UTC-Zeitpunkt in `completedAt` je Abschnitt
 fest. Das Zurücknehmen löscht diesen Eintrag. Ältere Haken bleiben undatiert. Geteilte Links
 übertragen die Vorlagendaten einschließlich Wochentagen. Fortschritt und Verlauf bleiben privat.
@@ -775,6 +780,13 @@ Wichtige Scroll-Invarianten:
   verändern. Eine Navigation auf ein Kapitel ohne Vers setzt zusätzlich jede wiederverwendete
   `.flow-column` vor und nach dem Austausch des Kapitelstreams programmatisch auf `scrollTop = 0`;
   nur das äußere Fenster zurückzusetzen lässt sonst den Scrollstand der alten Stelle bestehen.
+  Bei einem Kapitelsprung muss das Ziel deshalb am Anfang des Streams stehen. Ein nur weiter unten
+  vorgeladenes Kapitel genügt dafür nicht. Versanker und gespeicherte Scrollpositionen eines Tabs
+  dürfen den längeren Stream weiterhin verwenden. Auch bei unveränderter geladener Route muss ein
+  ausdrücklicher Sprung aus einem anderen sichtbaren Kapitel den Text neu ausrichten.
+- Fehlt der Vers im bereits geladenen Kapitel einer gekoppelten Spalte, löst die Synchronisierung
+  keinen erneuten Kapitelabruf aus. Sonst lädt ein lückenhafter Kommentar nach jedem Vorladen
+  des Folgekapitels beide Kapitel in einer Schleife.
 - Vers 1 hat absichtlich keine sichtbare Versnummer. Die sichtbare `.flow-chapter-number` ist deshalb
   ein Link und öffnet über `onVerseNumberClick()` dasselbe `VerseMenu` für den ersten Vers. Sie darf
   nicht wieder in ein rein dekoratives `span` umgewandelt werden.

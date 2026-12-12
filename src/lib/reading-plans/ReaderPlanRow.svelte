@@ -25,11 +25,19 @@
 	const section = $derived(sessions[index]);
 	const position = $derived(indexOfChapter(reference.book, reference.chapter));
 	const here = $derived(section && position >= section.first && position <= section.last);
+	let opening = $state(false);
+
 	async function navigate(event: MouseEvent, target: VerseRef) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
 			return;
 		event.preventDefault();
-		await open(target);
+		if (opening) return;
+		opening = true;
+		try {
+			await open(target);
+		} finally {
+			opening = false;
+		}
 	}
 </script>
 
@@ -44,16 +52,12 @@
 		>
 		<span class="range">Lesetag {index + 1} · {rangeLabel(section.first, section.last)}</span>
 		{#if here}
-			{#if position < section.last}
-				{@const next = chapters[position + 1]!}
-				<a class="action" href={href(next)} onclick={(e) => navigate(e, next)}>Weiterlesen</a>
-			{/if}
 			<button class="action" type="button" onclick={() => library.mark(plan.id, index)}
 				><Icon name="check" class="size-3.5" /> Gelesen</button
 			>
 		{:else}
 			{@const start = chapters[section.first]!}
-			<a class="action" href={href(start)} onclick={(e) => navigate(e, start)}
+			<a class="action" aria-busy={opening} href={href(start)} onclick={(e) => navigate(e, start)}
 				>Zum Abschnitt <Icon name="arrow-right" class="size-3.5" /></a
 			>
 		{/if}
@@ -87,12 +91,16 @@
 		flex: 1;
 	}
 	.action {
+		cursor: pointer;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.25rem;
 		font-weight: 650;
 		color: var(--color-accent-700);
 		min-height: 1.75rem;
+	}
+	.action[aria-busy='true'] {
+		cursor: progress;
 	}
 	:global(.dark) .plan-row {
 		border-color: var(--color-stone-700);
