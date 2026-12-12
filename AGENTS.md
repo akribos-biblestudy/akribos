@@ -342,6 +342,11 @@ kein Apple-Team/App-ID-Präfix feststeht, keinen erfundenen AASA-Eintrag veröff
 
 Die Änderungshistorie unter `/news` zeigt Gästen im Browser veröffentlichte GitHub-Releases.
 Das Konto ergänzt redaktionelle Hinweise und teilt den expliziten Lesestatus zwischen Web und App.
+Nur der erste sichtbare Eintrag der gemeinsamen Historie kann ungelesen sein. Maßgeblich sind
+`published_at DESC, id DESC` über alle Seiten, Web- und App-Releases sowie manuelle Beiträge.
+Erst nach dieser Auswahl die Lesebestätigung prüfen. Das Archiv liefert auch für bestehende Konten
+`read: true`, ohne alte Lesebestätigungen anzulegen oder zu löschen. Nur ein expliziter POST
+bestätigt genau die angezeigte ID. Zwischenzeitlich veröffentlichte Einträge bleiben ungelesen.
 Beim Abgleich in `src/lib/server/news/releases.ts` bleibt die Identität je Repository und
 GitHub-Release-ID erhalten. Auch beim Rückzug bleiben Lesebestätigungen bestehen.
 Nur manuelle Beiträge aus `/admin/news` dürfen in den Versand. Die Vorschau und der Versand

@@ -12,7 +12,6 @@
 		dateStyle: 'medium',
 		timeZone: 'Europe/Berlin'
 	});
-	const unread = $derived(data.entries.filter((entry) => !entry.read));
 	const action = $derived('?page=' + data.pageNumber + '&/');
 
 	function releaseUrl(source: 'web' | 'app', tag: string) {
@@ -39,24 +38,16 @@
 			{#if data.user}
 				<div class="status">
 					<div role="status">
-						{#if unread.length}
-							{unread.length} ungelesen auf dieser Seite
+						{#if data.entries[0]?.read === false}
+							Ein neuer Beitrag
 						{:else if data.unreadNews}
 							<a href={'/news?entry=' + data.unreadNews.id + '#news-' + data.unreadNews.id}>
-								Zum nächsten ungelesenen Beitrag <Icon name="arrow-right" class="size-4" />
+								Zum neuen Beitrag <Icon name="arrow-right" class="size-4" />
 							</a>
 						{:else if data.entries.length}
 							Alles gelesen
 						{/if}
 					</div>
-					{#if unread.length}
-						<form method="POST" action={action + 'readPage'} use:enhance>
-							{#each unread as entry (entry.id)}
-								<input type="hidden" name="id" value={entry.id} />
-							{/each}
-							<button><Icon name="check" class="size-4" />Seite als gelesen markieren</button>
-						</form>
-					{/if}
 					<a class="jump" href="#newsletter">Newsletter</a>
 				</div>
 			{/if}

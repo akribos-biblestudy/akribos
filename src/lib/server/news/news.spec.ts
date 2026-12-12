@@ -110,7 +110,7 @@ it('queues the eligible audience once, rechecks revoked subscriptions and locks,
 	expect(await deliverNext(db, postId)).toBe(false);
 });
 
-it('locates an older entry on its archive page and keeps read receipts per account', async () => {
+it('only flags the first publication in the entire history, without backfilling receipts', async () => {
 	const firstUser = randomUUID();
 	const otherUser = randomUUID();
 	await db.insert(users).values([
@@ -132,13 +132,24 @@ it('locates an older entry on its archive page and keeps read receipts per accou
 			publishedAt: new Date('2022-01-01')
 		}))
 	);
+	// Older accounts may have only a few receipts. Posts published simultaneously use
+	// the same ID tie-breaker in the archive and in the layout.
+	await db.insert(newsReads).values({ userId: firstUser, postId: archiveId });
 	const newest = await newestUnread(db, firstUser);
+	const page = await newsPage(db, firstUser, 1, null);
+	expect(page.entries.filter((entry) => !entry.read)).toEqual([page.entries[0]]);
+	expect(page.entries[0]?.id).toBe(newest!.id);
+	const archive = await newsPage(db, otherUser, 1, archiveId);
+	expect(archive.pageNumber).toBe(2);
+	expect(archive.entries).toContainEqual(expect.objectContaining({ id: archiveId, read: true }));
+	expect(archive.entries.every((entry) => entry.read)).toBe(true);
+	expect(await db.select().from(newsReads)).toEqual([{ userId: firstUser, postId: archiveId }]);
 	await markNewsRead(db, firstUser, newest!.id);
-	expect((await newestUnread(db, firstUser))?.id).not.toEqual(newest!.id);
+	expect(await newestUnread(db, firstUser)).toBeNull();
+	expect((await newsPage(db, firstUser, 1, null)).entries.every((entry) => entry.read)).toBe(true);
+	expect((await newsPage(db, firstUser, 2, null)).entries.every((entry) => entry.read)).toBe(true);
 	expect((await newestUnread(db, otherUser))?.id).toBe(newest!.id);
-	const archive = await newsPage(db, firstUser, 1, archiveId);
-	expect(archive.pageNumber).toBe(archive.pageCount);
-	expect(archive.entries).toContainEqual(expect.objectContaining({ id: archiveId, read: false }));
+	expect(await db.select().from(newsReads)).toHaveLength(2);
 });
 
 it('keeps guest history, subscription, release versions and newsletter campaigns separate', async () => {
@@ -189,17 +200,38 @@ it('keeps guest history, subscription, release versions and newsletter campaigns
 	const page = await newsPage(db, user, 1, null);
 	expect(page.newsletterSubscribed).toBe(true);
 	expect(page.entries.map((entry) => entry.id)).toEqual([manual, app, web]);
+	expect(page.entries.map((entry) => entry.read)).toEqual([false, true, true]);
 	expect((await newestUnread(db, user))?.id).toBe(manual);
 	expect((await listAdminNews(db, 1)).posts.map((post) => post.id)).toEqual([manual]);
 	for (const id of [legacy, withdrawn, web, app]) expect(await queueNewsletter(db, id)).toBe(false);
-	// A new entry appears before the reader submits the IDs rendered on their page.
+	// A new release appears between displaying a manual notice and acknowledging it.
 	const incoming = randomUUID();
-	await db.insert(newsPosts).values({ ...release, id: incoming });
-	await markNewsRead(db, user, [manual, web, app, app, legacy, withdrawn]);
-	await markNewsRead(db, user, [manual, web, app]);
-	expect(await db.select().from(newsReads)).toHaveLength(3);
+	await db.insert(newsPosts).values({
+		...release,
+		id: incoming,
+		releaseKey: 'app:4',
+		releaseRepo: 'app',
+		releaseTag: 'v4',
+		publishedAt: new Date('2026-04-01')
+	});
+	for (const id of [manual, manual, legacy, withdrawn]) await markNewsRead(db, user, id);
+	expect(await db.select().from(newsReads)).toEqual([{ userId: user, postId: manual }]);
 	expect((await newestUnread(db, user))?.id).toBe(incoming);
+	expect((await newsPage(db, user, 1, null)).entries.map((entry) => entry.read)).toEqual([
+		false,
+		true,
+		true,
+		true
+	]);
 	await markNewsRead(db, user, incoming);
+	expect(await newestUnread(db, user)).toBeNull();
+	expect((await newsPage(db, user, 1, null)).entries.every((entry) => entry.read)).toBe(true);
+	await db.insert(newsPosts).values({
+		id: randomUUID(),
+		title: 'Archiv',
+		body: 'Nachtrag',
+		publishedAt: new Date('2025-01-01')
+	});
 	expect(await newestUnread(db, user)).toBeNull();
 });
 

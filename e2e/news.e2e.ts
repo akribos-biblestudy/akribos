@@ -125,7 +125,7 @@ test('admin publication, native read receipt and opt-in newsletter share account
 	}
 });
 
-test('version opens public release history and private notices with explicit read receipts', async ({
+test('only the latest release or notice is unread across the web and native history', async ({
 	page,
 	browser,
 	baseURL
@@ -139,12 +139,20 @@ test('version opens public release history and private notices with explicit rea
 	const web = randomUUID();
 	const app = randomUUID();
 	const notice = randomUUID();
+	const older = Array.from({ length: 18 }, (_, i) => ({
+		id: randomUUID(),
+		title: 'Archiv ' + i,
+		body: 'Ein älterer Hinweis',
+		publishedAt: new Date('2020-01-01')
+	}));
 	const email = 'reader-' + notice + '@example.invalid';
 	const guest = await browser.newPage({ baseURL });
 	try {
 		await db.insert(newsPosts).values([
+			...older,
 			{
 				id: web,
+				publishedAt: new Date('2025-01-01'),
 				releaseKey: 'web:' + web,
 				releaseRepo: 'web',
 				releaseTag: 'v3.2.1',
@@ -153,6 +161,7 @@ test('version opens public release history and private notices with explicit rea
 			},
 			{
 				id: app,
+				publishedAt: new Date('2025-02-01'),
 				releaseKey: 'app:' + app,
 				releaseRepo: 'app',
 				releaseTag: 'v1.2.3',
@@ -214,18 +223,35 @@ test('version opens public release history and private notices with explicit rea
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			360
 		);
-		const mobile = page.locator('#news-' + app);
-		await mobile.getByRole('button', { name: 'Als gelesen markieren' }).click();
-		await expect(mobile.getByText('Ungelesen')).toHaveCount(0);
+		const markRead = page.getByRole('button', { name: /gelesen markieren/i });
+		await expect(markRead).toHaveCount(1);
+		await expect(page.locator('#news-' + notice).getByText('Ungelesen')).toBeVisible();
+		await page.getByRole('link', { name: 'Ältere', exact: true }).click();
+		await expect(page.getByText('Seite 2 von 2')).toBeVisible();
+		await expect(markRead).toHaveCount(0);
 		await expect(badge).toHaveAccessibleName(/ungelesene Neuigkeiten/);
-		await page.getByRole('button', { name: 'Seite als gelesen markieren' }).click();
+		await page.getByRole('link', { name: 'Zum neuen Beitrag' }).click();
+		await page
+			.locator('#news-' + notice)
+			.getByRole('button', { name: 'Als gelesen markieren' })
+			.click();
+		await expect(markRead).toHaveCount(0);
 		await expect(badge).not.toHaveAccessibleName(/ungelesene Neuigkeiten/);
 		await expect(badge.locator('i')).toHaveCount(0);
 		await page.reload();
 		await expect(page.getByText('Alles gelesen')).toBeVisible();
+		const native = await page.request.get('/api/app/page?path=%2Fnews', {
+			headers: { 'x-akribos-app': '1', 'x-akribos-reader-mode': 'local' }
+		});
+		const { data } = await native.json();
+		expect(data.unreadNews).toBeNull();
+		expect(data.entries).toHaveLength(20);
+		expect(data.entries.every((entry: { read: boolean }) => entry.read)).toBe(true);
 	} finally {
 		await guest.close();
-		await db.delete(newsPosts).where(inArray(newsPosts.id, [web, app, notice]));
+		await db
+			.delete(newsPosts)
+			.where(inArray(newsPosts.id, [web, app, notice, ...older.map((post) => post.id)]));
 		await db.delete(users).where(eq(users.email, email));
 		await client.end();
 	}

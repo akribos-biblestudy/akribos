@@ -338,13 +338,17 @@ Diese eigenen Endpunkte sind opt-in und verändern die Version-1-Antworten nicht
 
 ## Neuigkeiten
 
-Bootstrap und Layout liefern `unreadNews` mit `id` und `title` des neuesten ungelesenen
-Beitrags oder `null`. Der Navigationseintrag `news` steht angemeldeten Konten zur Verfügung.
+Bootstrap und Layout liefern `unreadNews` mit `id` und `title` des neuesten sichtbaren Beitrags,
+solange das Konto ihn noch nicht bestätigt hat. Sonst ist `unreadNews` gleich `null`.
+Nur der erste Beitrag auf Seite 1 kann `read: false` haben. Alle älteren Beiträge liefern
+`read: true`, auch ohne eigene Lesebestätigung. Web-Releases, App-Releases und redaktionelle
+Hinweise bilden eine gemeinsame Historie. Der Navigationseintrag `news` steht angemeldeten Konten zur Verfügung.
 Die App-Seite `/news` liefert `entries` in absteigender Veröffentlichungsreihenfolge
 (`id`, `title`, `body` als Text, `publishedAt` als ISO-Zeit, `read`, `releaseRepo`, `releaseTag`), `newsletterSubscribed`
 sowie `pageNumber` und `pageCount`. `?page=N` öffnet eine Seite mit bis zu 20 Beiträgen,
-`?entry=UUID` die Archivseite für den angegebenen Beitrag. Die Aktion `read` erwartet
-`id`; `subscription` erwartet `subscribed` mit dem String `true` oder `false`.
+`?entry=UUID` die Archivseite für den angegebenen Beitrag. Die Aktion `read` bestätigt genau
+die übermittelte `id`. Erscheint inzwischen ein neuerer Beitrag, bleibt dieser ungelesen.
+`subscription` erwartet `subscribed` mit dem String `true` oder `false`.
 Beide bestätigen Erfolg mit `{ ok: true }`. Web und App teilen den Lesestatus und das
 Abonnement des Kontos. Den öffentlichen Abmeldelink `/newsletter/unsubscribe?token=…`
 öffnet der Browser. Die Administration ist ausschließlich im Web verfügbar.

@@ -1,11 +1,12 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { newsPosts, newsReads, newsletterSubscriptions, users } from '../db/schema.ts';
 
-export const NEWS_PAGE_SIZE = 20;
+const NEWS_PAGE_SIZE = 20;
 const publicationOrder = [desc(newsPosts.publishedAt), desc(newsPosts.id)];
 const readBy = (userId: string) =>
 	and(eq(newsReads.postId, newsPosts.id), eq(newsReads.userId, userId));
+const hasReceipt = sql<boolean>`${newsReads.userId} is not null`;
 
 // Keep any historic receipts, but retire the old automatically installed welcome message.
 const visiblePost = and(
@@ -29,14 +30,16 @@ export async function latestWebReleaseTag(db: Database) {
 }
 
 export async function newestUnread(db: Database, userId: string) {
+	// Choose the latest visible publication first. Filtering out receipts in SQL would
+	// promote an older post after the reader acknowledged the latest one.
 	const [post] = await db
-		.select({ id: newsPosts.id, title: newsPosts.title })
+		.select({ id: newsPosts.id, title: newsPosts.title, read: hasReceipt })
 		.from(newsPosts)
 		.leftJoin(newsReads, readBy(userId))
-		.where(and(visiblePost, isNull(newsReads.userId)))
+		.where(visiblePost)
 		.orderBy(...publicationOrder)
 		.limit(1);
-	return post ?? null;
+	return post && !post.read ? { id: post.id, title: post.title } : null;
 }
 
 export async function newsPage(
@@ -68,7 +71,7 @@ export async function newsPage(
 					releaseRepo: newsPosts.releaseRepo,
 					releaseTag: newsPosts.releaseTag,
 					publishedAt: newsPosts.publishedAt,
-					read: userId ? sql<boolean>`${newsReads.userId} is not null` : sql<boolean>`true`
+					read: userId ? hasReceipt : sql<boolean>`true`
 				})
 				.from(newsPosts)
 				.leftJoin(newsReads, userId ? readBy(userId) : sql`false`)
@@ -83,7 +86,13 @@ export async function newsPage(
 						.where(eq(newsletterSubscriptions.userId, userId))
 				: [];
 			return {
-				entries: rows.map((row) => ({ ...row, publishedAt: row.publishedAt.toISOString() })),
+				// Only the first item of the whole history can be unread, including for
+				// existing accounts without receipts for older entries.
+				entries: rows.map((row, index) => ({
+					...row,
+					read: pageNumber !== 1 || index !== 0 || row.read,
+					publishedAt: row.publishedAt.toISOString()
+				})),
 				pageNumber,
 				pageCount,
 				newsletterSubscribed: !!subscription
@@ -93,12 +102,11 @@ export async function newsPage(
 	);
 }
 
-export async function markNewsRead(db: Database, userId: string, post: string | string[]) {
-	// Only mark IDs rendered by the client. A release arriving between GET and POST stays unread.
-	const ids = Array.isArray(post) ? post : [post];
+export async function markNewsRead(db: Database, userId: string, postId: string) {
+	// Only acknowledge the displayed ID. A release arriving between GET and POST stays unread.
 	await db.execute(sql`
 		insert into news_reads (post_id, user_id)
-		select id, ${userId} from news_posts where ${visiblePost} and ${inArray(newsPosts.id, ids)}
+		select id, ${userId} from news_posts where ${visiblePost} and id = ${postId}
 		on conflict do nothing
 	`);
 }
