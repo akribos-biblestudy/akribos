@@ -33,6 +33,7 @@
 		readerUrl: string;
 		tileId: string;
 		tabId?: string;
+		initialKind?: ReadableResource['kind'];
 	};
 
 	const GROUPS = [
@@ -46,7 +47,7 @@
 	let searchInput: HTMLInputElement | undefined = $state();
 	let context: Context | undefined = $state();
 	let contextWorkspace: unknown;
-	let activeKind: string | undefined = $state();
+	let activeKind: ReadableResource['kind'] | undefined = $state();
 	let query = $state('');
 	let chooserOpen = $state(false);
 	let chooserAnchor: HTMLElement | undefined;
@@ -198,7 +199,7 @@
 		context = next;
 		contextWorkspace = page.data.workspace;
 		query = '';
-		activeKind = groups[0]?.kind;
+		activeKind = next.initialKind;
 		closePreview();
 		chooserAnchor = anchor;
 		dialog?.showModal();

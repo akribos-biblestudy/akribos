@@ -275,9 +275,9 @@ export function initHighlightCursor(wordOffset = 0): HighlightCursor {
  * part of a plain-text or emphasis run. Tagged words and footnote markers remain whole tokens.
  */
 export type DisplayChunk =
-	| { kind: 'text'; text: string; color: string | null }
-	| { kind: 'w'; segment: WordSegment; color: string | null }
-	| { kind: 'em'; text: string; color: string | null }
+	| { kind: 'text'; text: string; color: string | null; word: number | null }
+	| { kind: 'w'; segment: WordSegment; color: string | null; word: number | null }
+	| { kind: 'em'; text: string; color: string | null; word: number | null }
 	| { kind: 'note'; segment: NoteSegment; color: string | null }
 	| { kind: 'br' }
 	| { kind: 'wj' | 'nd'; children: DisplayChunk[] };
@@ -289,6 +289,8 @@ function colorAt(word: number, ranges: readonly HighlightRange[]): string | null
 	}
 	return color;
 }
+
+type Run = { text: string; color: string | null; word: number | null };
 
 /**
  * Splits `text` into whitespace-delimited runs, advancing `cursor` by one word for every run that
@@ -303,16 +305,16 @@ function emitRuns(
 	ranges: readonly HighlightRange[],
 	cursor: HighlightCursor,
 	atomic: boolean
-): { text: string; color: string | null }[] {
+): Run[] {
 	if (atomic) {
 		if (!text) return [];
 		if (!cursor.open) cursor.word += 1;
 		cursor.open = true;
-		return [{ text, color: colorAt(cursor.word, ranges) }];
+		return [{ text, word: cursor.word, color: colorAt(cursor.word, ranges) }];
 	}
 
 	const pieces = text.split(/(\s+)/).filter((piece) => piece !== '');
-	const out: { text: string; color: string | null }[] = [];
+	const out: Run[] = [];
 	for (const piece of pieces) {
 		if (/^\s+$/.test(piece)) {
 			// Whitespace between two words of the same highlight is part of one continuous marked
@@ -325,13 +327,14 @@ function emitRuns(
 			const nextColor = colorAt(cursor.word + 1, ranges);
 			out.push({
 				text: piece,
+				word: null,
 				color: previousColor && previousColor === nextColor ? previousColor : null
 			});
 			cursor.open = false;
 			continue;
 		}
 		if (!cursor.open) cursor.word += 1;
-		out.push({ text: piece, color: colorAt(cursor.word, ranges) });
+		out.push({ text: piece, word: cursor.word, color: colorAt(cursor.word, ranges) });
 		cursor.open = true;
 	}
 	return out;
@@ -349,18 +352,18 @@ export function highlightSegment(
 ): DisplayChunk[] {
 	if (typeof segment === 'string') {
 		return emitRuns(segment, ranges, cursor, false).map(
-			(run) => ({ kind: 'text', text: run.text, color: run.color }) as const
+			(run) => ({ kind: 'text', ...run }) as const
 		);
 	}
 
 	if (segment.kind === 'w') {
 		const [run] = emitRuns(segment.text, ranges, cursor, true);
-		return [{ kind: 'w', segment, color: run?.color ?? null }];
+		return [{ kind: 'w', segment, word: run?.word ?? null, color: run?.color ?? null }];
 	}
 
 	if (segment.kind === 'em') {
 		return emitRuns(segment.text, ranges, cursor, false).map(
-			(run) => ({ kind: 'em', text: run.text, color: run.color }) as const
+			(run) => ({ kind: 'em', ...run }) as const
 		);
 	}
 

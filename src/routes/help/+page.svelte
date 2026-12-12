@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
 	import HelpSearch from '$lib/components/help/HelpSearch.svelte';
-	import type { PageData } from './$types';
-	let { data }: { data: PageData } = $props();
+	import type { PageProps } from './$types';
+	let { data }: PageProps = $props();
 	const specialistTopics = $derived(data.topics.filter((topic) => topic.audience !== 'user'));
 	const hasAdministration = $derived(specialistTopics.some((topic) => topic.audience === 'admin'));
 </script>
@@ -17,12 +17,10 @@
 </svelte:head>
 
 <main class="help-home">
-	<header class="help-intro">
+	<header class="help-intro" id="bedienhilfe">
 		<div class="intro-inner">
 			<h1>Hilfe</h1>
-			<p class="intro-copy">
-				Schritt für Schritt durch Akribos. Wähle ein Thema oder suche nach einem Begriff.
-			</p>
+			<p class="intro-copy">Stell eine Frage, suche nach einem Stichwort oder wähle ein Thema.</p>
 			<HelpSearch value={data.query} />
 			<p class="search-hint">
 				<a href="/Joh1">Direkt Bibel lesen</a>

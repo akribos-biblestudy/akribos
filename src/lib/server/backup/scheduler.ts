@@ -39,12 +39,13 @@ export async function tick(db: Database, now: Date = new Date()): Promise<void> 
 
 /** Starts the minute tick. Idempotent — a second call (dev HMR, a repeated init) is a no-op. */
 export function startBackupScheduler(db: Database): void {
-	if (timer) return;
+	// A restored production backup can carry an enabled S3 schedule into the preview.
+	if (timer || process.env.ORIGIN === 'https://dev.akribos.de') return;
 	timer = setInterval(() => void tick(db), TICK_INTERVAL_MS);
 	timer.unref();
 }
 
-/** Stops the tick. Only needed by tests. */
+/** Stops the tick. Used by tests and the preview shutdown hook. */
 export function stopBackupScheduler(): void {
 	if (timer) clearInterval(timer);
 	timer = undefined;

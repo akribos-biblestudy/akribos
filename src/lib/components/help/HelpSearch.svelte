@@ -21,7 +21,7 @@
 			{value}
 			autocomplete="off"
 			maxlength="160"
-			placeholder={compact ? 'Suchbegriff' : 'Suchbegriff eingeben'}
+			placeholder={compact ? 'Frage oder Begriff' : 'Frage oder Stichwort'}
 		/>
 		<button type="submit" title="Suchen" aria-label="Suchen">
 			{#if compact}<Icon name="search" class="size-5" />{/if}

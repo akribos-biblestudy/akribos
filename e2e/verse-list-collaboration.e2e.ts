@@ -1,7 +1,6 @@
-import { registerWithPassword } from './lib/auth.ts';
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Cookies } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { testDatabaseUrl } from '../scripts/lib/test-database.ts';
 import { createSession, SESSION_COOKIE } from '../src/lib/server/auth/session.ts';
 import { createDb } from '../src/lib/server/db/client.ts';
@@ -16,44 +15,52 @@ import { lastMailLinkTo } from './lib/mail-outbox.ts';
  * two people involved are never signed in on the same one.
  */
 
-const PASSWORD = 'ein-sicheres-passwort';
-
-// These comment/list regression tests need an isolated reader, not the registration flow.
-const test = base.extend<{ auditPage: Page }>({
-	auditPage: async ({ page, context }, use) => {
+// Collaboration needs isolated, verified readers. Creating sessions directly keeps these
+// scenarios independent of the shared registration rate limit. Invitation mail still uses the UI.
+const test = base.extend<{
+	signInReader: (page: Page, displayName: string) => Promise<string>;
+	auditPage: Page;
+}>({
+	signInReader: async ({ baseURL }, use) => {
 		const { db, client } = createDb(
 			process.env.E2E_DATABASE_URL ??
 				testDatabaseUrl(
 					process.env.DATABASE_URL ?? 'postgres://strongs:strongs@localhost:5432/strongs'
 				)
 		);
-		let userId: string | undefined;
+		const ids: string[] = [];
 		try {
-			const [user] = await db
-				.insert(users)
-				.values({
-					email: uniqueEmail('list-regression'),
-					displayName: 'Regression',
-					emailVerifiedAt: new Date()
-				})
-				.returning({ id: users.id });
-			userId = user.id;
-			const cookies = { set: () => {} } as unknown as Cookies;
-			const token = await createSession(db, cookies, user.id);
-			await context.addCookies([
-				{
-					name: SESSION_COOKIE,
-					value: token,
-					url: 'http://localhost:4173',
-					httpOnly: true,
-					sameSite: 'Lax'
-				}
-			]);
-			await use(page);
+			await use(async (page, displayName) => {
+				const email = uniqueEmail('list');
+				const [user] = await db
+					.insert(users)
+					.values({ email, displayName, emailVerifiedAt: new Date() })
+					.returning({ id: users.id });
+				ids.push(user.id);
+				const cookies = { set: () => {} } as unknown as Cookies;
+				const token = await createSession(db, cookies, user.id);
+				await page.context().addCookies([
+					{
+						name: SESSION_COOKIE,
+						value: token,
+						url: baseURL!,
+						httpOnly: true,
+						sameSite: 'Lax'
+					}
+				]);
+				return email;
+			});
 		} finally {
-			if (userId) await db.delete(users).where(eq(users.id, userId));
-			await client.end();
+			try {
+				if (ids.length) await db.delete(users).where(inArray(users.id, ids));
+			} finally {
+				await client.end();
+			}
 		}
+	},
+	auditPage: async ({ page, signInReader }, use) => {
+		await signInReader(page, 'Regression');
+		await use(page);
 	}
 });
 
@@ -61,28 +68,18 @@ function uniqueEmail(name: string): string {
 	return `e2e-${name}-${Math.random().toString(36).slice(2, 10)}@example.com`;
 }
 
-async function register(page: Page, email: string, displayName: string): Promise<void> {
-	await registerWithPassword(page, email, PASSWORD, displayName);
-}
-
 test('sharing a list by email: adding a verse, replying to a comment, and reacting with an emoji', async ({
-	browser
+	browser,
+	signInReader
 }) => {
-	const ownerEmail = uniqueEmail('owner');
-	const memberEmail = uniqueEmail('member');
-
 	const ownerContext = await browser.newContext();
 	const ownerPage = await ownerContext.newPage();
-	await register(ownerPage, ownerEmail, 'Owner');
+	await signInReader(ownerPage, 'Owner');
 
-	// The invited person already has an account, registered first — so that once the invite mail
-	// arrives, it is unambiguously the *last* mail sent to their address (their own registration
-	// mail, sent moments earlier, would otherwise be mistaken for it by `lastMailLinkTo`).
 	const memberContext = await browser.newContext();
 	const memberPage = await memberContext.newPage();
-	await register(memberPage, memberEmail, 'Member');
+	const memberEmail = await signInReader(memberPage, 'Member');
 
-	// Create a shared list from the settings dashboard, same as any other list.
 	await ownerPage.goto('/lists');
 	await ownerPage.getByPlaceholder('Neue Stellensammlung').fill('Gemeinsame Liste');
 	await ownerPage.getByRole('button', { name: 'Neue Stellensammlung' }).click();
@@ -94,7 +91,7 @@ test('sharing a list by email: adding a verse, replying to a comment, and reacti
 	await ownerPage.getByRole('button', { name: 'Einladen' }).click();
 	await expect(ownerPage.getByText('Einladung verschickt.')).toBeVisible();
 
-	// The member opens the mailed invite link (already signed in from registering above) and accepts.
+	// The member opens the mailed invite link (already signed in) and accepts.
 	await memberPage.goto(await lastMailLinkTo(memberEmail));
 	await expect(memberPage.getByText('Gemeinsame Liste')).toBeVisible();
 	await memberPage.getByRole('button', { name: 'Einladung annehmen' }).click();
@@ -168,20 +165,16 @@ test('sharing a list by email: adding a verse, replying to a comment, and reacti
 });
 
 test('a member can only remove verses they added themselves; the owner can remove any', async ({
-	browser
+	browser,
+	signInReader
 }) => {
-	const ownerEmail = uniqueEmail('owner2');
-	const memberEmail = uniqueEmail('member2');
-
 	const ownerContext = await browser.newContext();
 	const ownerPage = await ownerContext.newPage();
-	await register(ownerPage, ownerEmail, 'Owner2');
+	await signInReader(ownerPage, 'Owner2');
 
-	// Registered before the invite is sent, for the same reason as in the previous test: it keeps the
-	// invite mail unambiguously the last one sent to this address.
 	const memberContext = await browser.newContext();
 	const memberPage = await memberContext.newPage();
-	await register(memberPage, memberEmail, 'Member2');
+	const memberEmail = await signInReader(memberPage, 'Member2');
 
 	await ownerPage.goto('/lists');
 	await ownerPage.getByPlaceholder('Neue Stellensammlung').fill('Zweite gemeinsame Liste');
@@ -231,18 +224,16 @@ test('a member can only remove verses they added themselves; the owner can remov
 });
 
 test('a member can leave a shared list, landing back on their own lists tab', async ({
-	browser
+	browser,
+	signInReader
 }) => {
-	const ownerEmail = uniqueEmail('owner3');
-	const memberEmail = uniqueEmail('member3');
-
 	const ownerContext = await browser.newContext();
 	const ownerPage = await ownerContext.newPage();
-	await register(ownerPage, ownerEmail, 'Owner3');
+	await signInReader(ownerPage, 'Owner3');
 
 	const memberContext = await browser.newContext();
 	const memberPage = await memberContext.newPage();
-	await register(memberPage, memberEmail, 'Member3');
+	const memberEmail = await signInReader(memberPage, 'Member3');
 
 	await ownerPage.goto('/lists');
 	await ownerPage.getByPlaceholder('Neue Stellensammlung').fill('Dritte gemeinsame Liste');

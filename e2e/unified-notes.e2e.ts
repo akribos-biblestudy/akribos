@@ -5,6 +5,7 @@ import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 import { createDb } from '../src/lib/server/db/client.ts';
 import { users } from '../src/lib/server/db/schema.ts';
 import { hashPassword } from '../src/lib/server/auth/password.ts';
+import { testUserSession } from './lib/admin-session.ts';
 import { testDatabaseUrl } from '../scripts/lib/test-database.ts';
 
 const PASSWORD = 'ein-sicheres-passwort';
@@ -274,10 +275,15 @@ test('note pagination limits cards and preserves filters while tag search reveal
 	await search.fill('');
 	await expect(page.getByRole('link', { name: /^Untergruppe / })).toHaveCount(0);
 	await page.goto('/notes?q=Paginationtext&tag=Sammlung&passage=Joh3,16');
+	const pageNavigation = page.getByRole('navigation', { name: 'Notizseiten' });
+	await expect(page.locator('.document-results + nav')).toHaveCount(1);
+	await pageNavigation.scrollIntoViewIfNeeded();
+	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 	await page
 		.getByRole('navigation', { name: 'Notizseiten' })
 		.getByRole('link', { name: 'Weiter' })
 		.click();
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 	await expect(page.getByText('Seite 2 von 2', { exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: /^Seitennotiz / })).toHaveCount(1);
 	expect(new URL(page.url()).searchParams.get('tag')).toBe('Sammlung');
@@ -286,7 +292,17 @@ test('note pagination limits cards and preserves filters while tag search reveal
 	await page.reload();
 	await expect(page.getByRole('heading', { name: /^Seitennotiz / })).toHaveCount(1);
 	const secondPageUrl = page.url();
-	await page.getByRole('heading', { name: /^Seitennotiz / }).click();
+	await page
+		.getByRole('heading', { name: /^Seitennotiz / })
+		.getByRole('link')
+		.click();
+	const title = page.getByRole('textbox', { name: 'Titel', exact: true });
+	await expect(title).toBeFocused();
+	await title.fill('Seitennotiz umbenannt');
+	await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Seitennotiz umbenannt' })).toBeVisible();
+	await expect(page).toHaveURL(secondPageUrl);
+	await page.getByRole('link', { name: '„Seitennotiz umbenannt“ öffnen' }).click();
 	await page.getByRole('link', { name: 'Zur Notizbibliothek' }).click();
 	await expect(page).toHaveURL(secondPageUrl);
 	await page.goBack();
@@ -654,14 +670,8 @@ test('a reader verse creates and reopens a translation-specific unified note', a
 	await expect(sidecar).toBeVisible();
 });
 
-const SEED_READER = {
-	email: 'reader@example.com',
-	password: 'seed-reader-password'
-};
-const SEED_ADMIN = {
-	email: 'admin@example.com',
-	password: 'seed-admin-password'
-};
+const SEED_READER = 'reader@example.com';
+const SEED_ADMIN = 'admin@example.com';
 const SEED_PRIVATE_NOTE_ID = '5eed0000-0000-4000-8000-000000000001';
 const SEED_TRANSLATION_NOTE_ID = '5eed0000-0000-4000-8000-000000000003';
 const SEED_ADMIN_PUBLISHED_NOTE_ID = '5eed0000-0000-4000-8000-000000000005';
@@ -676,15 +686,10 @@ function waitForMatthewChapter(page: import('@playwright/test').Page) {
 	);
 }
 
-async function loginAs(
-	page: import('@playwright/test').Page,
-	account: { email: string; password: string }
-): Promise<void> {
-	await page.goto('/login?redirectTo=%2Faccount');
-	await page.getByLabel('E-Mail-Adresse').fill(account.email);
-	await page.getByRole('button', { name: 'Weiter', exact: true }).click();
-	await page.getByLabel('Passwort').fill(account.password);
-	await page.getByRole('button', { name: 'Anmelden' }).click();
+async function loginAs(page: import('@playwright/test').Page, email: string): Promise<void> {
+	// Note and sharing scenarios share the seed accounts. Keep the login quota for auth tests.
+	await testUserSession(page.context(), email);
+	await page.goto('/account');
 	await expect(page).toHaveURL(/\/account$/);
 }
 
@@ -1468,7 +1473,7 @@ test('a note autosaves, switches Markdown modes, adds cross-chapter anchors and 
 	expect(exported).toContain(nestedTagPath);
 	expect(exported).toContain(bodyMarker);
 	expect(exported).not.toContain(id);
-	expect(exported).not.toContain(SEED_READER.email);
+	expect(exported).not.toContain(SEED_READER);
 
 	await page.reload();
 	await expect(page.getByLabel('Titel')).toHaveValue(title);

@@ -1,7 +1,7 @@
 import { isUuid } from '$lib/server/documents/application';
 import { DEFAULT_PDF_TEMPLATE } from '$lib/notes/pdf-templates';
 import { redirect, type Handle, type ServerInit } from '@sveltejs/kit';
-import { getDb } from '$lib/server/db';
+import { getDb, closeDb } from '$lib/server/db';
 import { resolveSession } from '$lib/server/auth/session';
 import { failInterruptedJobs } from '$lib/server/import/jobs';
 import { pruneExpiredSessions } from '$lib/server/auth/session';
@@ -11,7 +11,8 @@ import { checkApiRateLimit, KEYED_LIMIT, TRUSTED_LIMIT } from '$lib/server/api/r
 import { startApiMaintenance } from '$lib/server/api/maintenance';
 import { apiError } from '$lib/server/api/errors';
 import { cleanStaleStagedFiles, failInterruptedBackupJobs } from '$lib/server/backup/jobs';
-import { startBackupScheduler } from '$lib/server/backup/scheduler';
+import { startNewsWorker, stopNewsWorker } from '$lib/server/news/delivery';
+import { startBackupScheduler, stopBackupScheduler } from '$lib/server/backup/scheduler';
 import { backfillHebrewTranslations } from '$lib/server/import/backfill-hebrew-translations';
 import { backfillDocumentBodyReferenceIndexes } from '$lib/server/repositories/document-reference-index';
 import {
@@ -108,7 +109,18 @@ export const init: ServerInit = async () => {
 	// Outside the try/catch above: a database that is briefly unreachable at boot must not permanently
 	// leave the site without a scheduler until the next deploy.
 	startBackupScheduler(db);
-	startApiMaintenance(db);
+	const stopApiMaintenance = startApiMaintenance(db);
+	startNewsWorker(db);
+	// The separate preview has no scheduled backups or external delivery. After adapter-node
+	// drains HTTP requests its open database sockets would otherwise hold up container replacement.
+	if (process.env.ORIGIN === 'https://dev.akribos.de') {
+		process.once('sveltekit:shutdown', () => {
+			stopApiMaintenance();
+			stopNewsWorker();
+			stopBackupScheduler();
+			void closeDb().catch(() => logger.warn('Failed to close preview database connections'));
+		});
+	}
 };
 
 /**
@@ -156,6 +168,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const started = Date.now();
 	const response = await resolve(event);
+	if (process.env.ORIGIN === 'https://dev.akribos.de') {
+		response.headers.set('x-robots-tag', 'noindex, nofollow');
+	}
 	const duration = Date.now() - started;
 	if (event.locals.user && isWebDocumentVisit(event, response)) {
 		try {

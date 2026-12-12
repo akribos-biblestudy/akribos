@@ -20,6 +20,7 @@
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test:unit": "vitest",
+		"help:evaluate": "node scripts/help-evaluate.ts",
 		"test": "pnpm run test:unit --run && pnpm run test:e2e",
 		"test:e2e": "node --env-file-if-exists=.env scripts/prepare-e2e.ts && playwright test",
 		"db:start": "docker compose -f compose.dev.yaml up -d",

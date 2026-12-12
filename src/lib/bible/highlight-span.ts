@@ -5,11 +5,6 @@
  * section running from one verse into the next has to be split back into one painted range per verse
  * before it can be rendered. `spanRangeForVerse` is that split, measured against each verse's own
  * length.
- *
- * There is currently no way to create such a section in the reader: highlighting is done from a verse
- * number's menu and covers whole verses. The stored shape still supports word ranges and multi-verse
- * sections (see `verseHighlights` in `src/lib/server/db/schema.ts`), and highlights written while the
- * selection UI existed are still displayed, which is what this is for.
  */
 
 import type { HighlightRange } from './segments.ts';

@@ -175,6 +175,28 @@ The token generation, expiry, single-use and rate-limit design follows the appli
 the [OWASP token and PIN recommendations](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html#general-security-practices).
 The requested password/code step intentionally reveals which sign-in method an address uses.
 
+## News and newsletters
+
+Publish German release notes in a stable GitHub release of `akribos-biblestudy/akribos` or
+`akribos-biblestudy/akribos-app`. The worker fetches public releases on startup and every
+30 minutes. Drafts, pre-releases and tags without a release are excluded. A failed fetch
+keeps that repository's previous history. The browser version link uses the latest web tag
+and falls back to the package version. Set `AKRIBOS_DISABLE_RELEASE_SYNC=1` for isolated tests.
+
+For an announcement, open **Verwaltung → Neuigkeiten** and enter its title and text.
+Check the desktop, mobile and plain-text previews. The unsubscribe link uses a placeholder
+until delivery. Choose **In Web und App veröffentlichen** to show the post to signed-in accounts.
+
+The published entry shows its content and the number of subscribed active accounts with verified
+addresses. Select the confirmation and **Versand starten** to queue this entry once. Refresh the
+admin page to inspect delivery counts. Brevo acceptance does not confirm inbox receipt. The worker
+resumes pending deliveries after restarts, rotates among campaigns and checks subscription and
+account status before each submission. It skips withdrawn subscriptions. An in-flight message may arrive after an unsubscribe. Definite
+rejections can be retried from the admin page. For an ambiguous response or interrupted submission,
+inspect Brevo's delivery history before considering any manual follow-up. No automatic resend occurs.
+For isolated testing use a local database, leave `BREVO_API_KEY` unset and specify an explicit
+`MAIL_TEST_OUTBOX` file. Without a configured transport the admin cannot queue a mailing.
+
 ## Device-specific workspace selection
 
 Migration `0043_outstanding_robbie_robertson.sql` adds the active workspace and selection version to
@@ -321,21 +343,28 @@ The command signs in only with the documented demo accounts and writes actual br
 
 ## Deploying
 
-`compose.yaml` is the whole stack: the app and PostgreSQL 17. The application image is built on
-GitHub's runners and published as `ghcr.io/akribos-biblestudy/akribos:latest`; the production server
-never builds it itself.
+Run PostgreSQL 17 as an independent Coolify resource with persistent storage. Use database
+and role `strongs` for Live, UTF-8 and locale `C.UTF-8`. Connect the app and PostgreSQL on a
+private Coolify network. Keep port 5432 internal. Web deployments leave the database running.
 
-Add the repository in Coolify as a **Docker Compose** resource with branch `main`, base directory `/`
-and compose location `/compose.yaml`, then assign a domain to the `app` service and set:
+The production Docker Compose resource uses branch `main`, base directory `/` and `/compose.yaml`.
+Its only service is `app`, limited to 2 CPUs, 2 GiB RAM and 2560 MiB combined RAM and swap.
+These limits help leave capacity for PostgreSQL and the proxy. Assign `https://akribos.de` to
+the service and disable auto-deploy on push. Configure the following values in Coolify.
 
-| Variable                    | Where it comes from                                                     |
-| --------------------------- | ----------------------------------------------------------------------- |
-| `SERVICE_PASSWORD_POSTGRES` | Coolify generates it; shared by app and database                        |
-| `SERVICE_BASE64_64_SESSION` | Coolify generates it; signs session cookies                             |
-| `SERVICE_BASE64_64_BACKUP`  | Coolify generates it; encrypts the S3 secret key set in `/admin/backup` |
-| `BREVO_API_KEY`             | Brevo; without it, mails are written to the log instead of sent         |
-| `MAIL_FROM`                 | must be a sender Brevo has verified                                     |
-| `BOOTSTRAP_ADMIN_EMAIL`     | the first account registered with this address becomes an admin         |
+| Variable                    | Required value or purpose                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `AKRIBOS_DB_HOST`           | Required private DNS name of the Live PostgreSQL resource, without scheme or port    |
+| `SERVICE_PASSWORD_POSTGRES` | Existing password for the `strongs` role, URL-encoded if necessary in `DATABASE_URL` |
+| `SERVICE_BASE64_64_SESSION` | Original `SESSION_SECRET`                                                            |
+| `SERVICE_BASE64_64_BACKUP`  | Original `BACKUP_ENCRYPTION_KEY` for stored S3 credentials                           |
+| `BREVO_API_KEY`             | Brevo key. Without it, mails are written to the log                                  |
+| `MAIL_FROM`                 | Verified sender address                                                              |
+| `BOOTSTRAP_ADMIN_EMAIL`     | The first account registered with this address becomes an admin                      |
+
+Keep Dev on its own PostgreSQL instance (`akribos_dev`), private network, secrets and volumes.
+The `dev` image verifies the database name and `ORIGIN=https://dev.akribos.de` before migration.
+Use the normal `runtime` image for Live.
 
 Migrations run in the container's entrypoint before the server starts; a failed migration stops the
 new process. This Coolify resource uses Docker Compose and has one app container. Coolify does **not**
@@ -348,6 +377,32 @@ schedulers and migrations currently assume a single app process. A safe rolling 
 coordinated background jobs, compatible expand/contract migrations, startup readiness and graceful
 shutdown first. A Cloudflare 525 reports an origin TLS handshake failure and is not proof of a
 database migration; investigate proxy/TLS logs separately.
+
+### Moving the production database out of Compose
+
+1. Before publishing, set the Actions repository variable `AKRIBOS_LIVE_DEPLOY_HOLD=1`. Disable
+   push deployments on both resources. Record the running image digest, network and actual volume
+   names, including Coolify prefixes. Preserve credentials in the secret store. Test a full dump
+   restore on isolated PostgreSQL 17 and separately protect `uploads` and `backups`.
+2. Verify and pre-pull the release image. Check that imports, backups and restores are idle.
+   Enable maintenance at the proxy, drain requests and stop the old app. Prevent automatic restarts.
+   Check for remaining writers before taking the final dump. A proxy maintenance page alone
+   leaves background jobs running.
+3. Restore the final dump into the empty, dedicated Live database as the intended owner. Stop on
+   any restore error. Compare row counts, search extensions and `drizzle.__drizzle_migrations`
+   against the source. Keep the old database offline for recovery. Never mount one PostgreSQL data
+   directory in two running servers. Keep both data volumes until the switch has been verified.
+4. Reattach the original volumes at `/app/var/uploads` and `/app/var/backups`. Verify private DNS,
+   credentials and database identity from the web network. Switch the app manually in Coolify.
+   Verify the running digest, migration logs and journal against the release. Require HTTP 200
+   from `/healthz` with `{"status":"ok"}` and no restore in progress. Test an existing session,
+   a Reader passage, search and an uploaded resource before reopening traffic. Check the public
+   URL and remove the hold after verification.
+5. For rollback, stop the new app first. Before any new writes, the untouched old database and
+   previous image can be brought back together. Once writes resume, keep the current database
+   and use the previous image digest only if the schema remains compatible. Otherwise keep
+   maintenance enabled and reconcile the new writes before recovery. Never overwrite them with
+   an earlier dump.
 
 ### Wartungsseite am Coolify-Proxy
 
@@ -397,20 +452,45 @@ Edge-Test behaupten.
 ### Container registry and automatic deployment
 
 Pull requests run lint, type checks, unit and end-to-end tests, and a container build. For a pull
-request targeting `main`, the workflow records the Git tree checked out for that run. On a push to
-`main`, the workflow skips the test jobs only if the merged pull request has a successful CI run
-whose recorded tree matches the pushed tree exactly. A direct push, different tree, missing record,
-or failed lookup runs the checks on `main`.
+request targeting `main`, the workflow records the Git tree checked out for that run. A push to `main` or a stable release
+can reuse tests only for the exact merged commit and a successful PR run with the identical Git
+tree. A direct push, different tree, missing record, or failed lookup runs all checks again.
+The image is always built on GitHub. From 2.0.0 onwards the container health command for
+Coolify is `node scripts/healthcheck.mjs`. Older Dev images must keep their built-in probe
+until upgraded. Neither curl nor wget is installed in the runtime image.
 
-After CI passes or verifies a matching run, the `image` job on `main` builds and publishes the
-`latest` GHCR tag for Coolify and the full Git commit SHA as an immutable rollback reference.
-Only after publishing succeeds does the `deploy` job call Coolify. Set these repository secrets under
-**Settings → Secrets and variables → Actions**:
+Pushes and pull requests verify the build without deploying. The workflow rechecks the release
+status, channel, tag and commit after CI passes. Only published releases trigger a webhook.
 
-| Secret            | Value                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| `COOLIFY_WEBHOOK` | the deploy webhook URL shown by this Coolify resource         |
-| `COOLIFY_TOKEN`   | a Coolify API token; API access must be enabled on the server |
+| GitHub event                                               | GHCR tags under `ghcr.io/akribos-biblestudy/akribos` | Actions repository secrets                 |
+| ---------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------ |
+| Published prerelease (`published`)                         | `dev`, `dev-<SHA>`                                   | `COOLIFY_DEV_WEBHOOK`, `COOLIFY_DEV_TOKEN` |
+| Stable release or promotion (`released`), commit on `main` | `latest`, `<SHA>`                                    | `COOLIFY_WEBHOOK`, `COOLIFY_TOKEN`         |
+
+Configure each webhook for the corresponding web resource. A missing webhook skips the call.
+A manual workflow run on `codex/dev-release` publishes only `dev-<SHA>` without deploying.
+
+Run the web image scan on GitHub, with **Scan this app** disabled only for the two web resources
+in Coolify. A local scan exports the image and competes with the running services for memory and I/O.
+After publishing, the workflow pulls the exact GHCR digest on an Ubuntu runner. Grype reports to
+GitHub Code Scanning with separate Live and Dev categories. Findings are advisory as before. Failure
+to scan or upload prevents the webhook. To recheck an existing image, manually run **Scan Akribos
+web image** with the digest and channel. This does not deploy. Keep database scans independent.
+
+Before either configured deployment webhook, CI requires three HTTP 204 responses from
+`/healthz/deploy` on that environment, ten seconds apart. Each checks for at least 1 GiB
+of available host RAM and 512 MiB of free swap, Linux PSI full stalls below 3% for memory
+and 10% for I/O over both 10 and 60 seconds, and no active or queued import, restore or
+backup. Missing readings, timeouts, redirects or database errors also block the POST.
+The probe exposes no measurements. Keep using `/healthz` for liveness. A blocked rollout
+leaves the running service intact. Check host pressure, job state and the current image tag
+before retrying a failed deployment. For the first install or a manual rollout, check these
+conditions directly on the host. A manual Coolify deployment bypasses the Actions gate.
+
+Set **Settings → Secrets and variables → Actions → Variables** → `AKRIBOS_LIVE_DEPLOY_HOLD`
+to `1` before a planned migration. This suppresses the Live webhook only. The new image still
+updates `latest`, so avoid unrelated manual redeploys. Verify the digest before switching manually.
+Clearing the variable enables future automatic deployments without replaying the skipped webhook.
 
 The workflow calls the deploy webhook with `POST`, as specified by the current
 [deployment API](https://coolify.io/docs/api/endpoints/deployments/deploy-by-tag-or-uuid).
@@ -458,6 +538,9 @@ a matching `postgresql-client-17` (see the `Dockerfile`).
 **Manual download**: "Backup herunterladen" dumps the database (`pg_dump --format=custom`) and streams
 it straight to the browser — nothing is retained on the server afterwards.
 
+The app backup scheduler does not start when `ORIGIN=https://dev.akribos.de`, even if the
+database contains an enabled schedule. Keep any external backup jobs separate from Live.
+
 **Scheduled S3 backup**: configurable per instance — endpoint, region, bucket, path prefix, access
 key/secret (the secret is encrypted at rest with `BACKUP_ENCRYPTION_KEY`, never stored in plain text),
 a schedule preset (hourly/daily/weekly + time of day) and retention (how many dumps to keep in the
@@ -494,26 +577,19 @@ uploads are archived in the `uploads` volume — back that up too, or keep the s
 
 ## Upgrading
 
-**Application**: merge to `main`. GitHub Actions tests the commit, builds and publishes the image, and
-then asks Coolify to redeploy it. Coolify pulls the image; migrations run on boot.
+Publish the appropriate GitHub release for an application upgrade. Verify that Coolify is
+running the expected image and test the site after startup migrations.
 
-**PostgreSQL major version**: the data directory is not compatible across major versions, so dump,
-recreate and restore:
-
-```sh
-docker compose exec db pg_dump -U strongs -Fc strongs > strongs.dump
-docker compose down
-docker volume rm strongs_pgdata     # only after checking the dump is complete
-# raise the image version in compose.yaml, then
-docker compose up -d db
-docker compose exec -T db pg_restore -U strongs -d strongs --clean --if-exists < strongs.dump
-docker compose up -d
-```
+For a PostgreSQL major upgrade, rehearse a dump and restore into a fresh isolated database.
+Check server and client compatibility, including the backup tools shipped with the app.
+Follow the [database cutover procedure](#moving-the-production-database-out-of-compose)
+with the new server version. Preserve the old data directory for rollback.
 
 ## When something is wrong
 
-**The site returns 503 and the healthcheck fails.** `/healthz` executes a query, so this means the
-database is unreachable: `docker compose logs db`, `docker compose ps`.
+**The site returns 503 and the healthcheck fails.** Check the independent PostgreSQL resource
+and logs in Coolify. Verify that the app can resolve `AKRIBOS_DB_HOST` and connect over the
+private network on port 5432 using the configured role and database.
 
 **An import sits at "running".** It was interrupted by a restart. Jobs in that state are marked failed at
 the next boot; restart the app container and retry the import.

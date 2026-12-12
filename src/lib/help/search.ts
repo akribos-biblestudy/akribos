@@ -1,7 +1,8 @@
 import { getHelpArticles, getHelpTopics } from './catalog';
 import { helpHref } from './links';
-import type { HelpArticle } from './types';
+import type { HelpArticle, HelpSection } from './types';
 import type { HelpViewer } from '$lib/server/help/access';
+import { matchGuides } from '$lib/server/help/guide-matching';
 
 export const MAX_HELP_QUERY_LENGTH = 160;
 
@@ -41,10 +42,28 @@ export interface HelpSearchResult {
 	sectionTitle: string | null;
 }
 
-export function searchHelp(
+function resultFor(
+	article: HelpArticle,
+	hrefFor: typeof helpHref,
+	section?: HelpSection
+): HelpSearchResult {
+	const { id, description, title, audience, icon, level } = article;
+	const path = hrefFor(article);
+	const text = section ? helpPlainText(section.html) : description;
+	return {
+		article: { id, path, description, title, audience, icon, level },
+		href: section ? hrefFor(article, section.id) : path,
+		excerpt: text.length > 240 ? `${text.slice(0, 237).trimEnd()}…` : text,
+		sectionTitle: section?.title ?? null
+	};
+}
+
+/** Strict all-term search is also the fallback for the standalone question matcher. */
+export function searchHelpText(
 	query: string,
 	articles = getHelpArticles(),
-	hrefFor = helpHref
+	hrefFor = helpHref,
+	preferVisible = false
 ): HelpSearchResult[] {
 	const terms = [
 		...new Set(
@@ -61,7 +80,6 @@ export function searchHelp(
 			const keywords = normalize(article.keywords.join(' '));
 			const sections = article.sections.map((section) => ({
 				...section,
-				text: helpPlainText(section.html),
 				normalized: normalize(
 					`${section.title ?? ''} ${helpPlainText(section.html)} ${section.screenshot?.caption ?? ''}`
 				)
@@ -84,23 +102,73 @@ export function searchHelp(
 					terms.filter((term) => a.normalized.includes(term)).length
 			)[0];
 			const titleMatch = terms.every((term) => title.includes(term) || description.includes(term));
-			const text = titleMatch || !section ? article.description : section.text;
-			const { id, description: summary, title: articleTitle, audience, icon, level } = article;
-			const path = hrefFor(article);
+			const result = resultFor(article, hrefFor, titleMatch ? undefined : section);
+			// Break ties among related articles in favour of results where the
+			// reader can see the matching words directly in the heading or snippet.
+			const visible = preferVisible
+				? normalize(`${result.sectionTitle ?? ''} ${result.excerpt}`)
+				: '';
 			return {
 				order,
 				score,
-				result: {
-					article: { id, path, description: summary, title: articleTitle, audience, icon, level },
-					href: titleMatch ? path : hrefFor(article, section?.id),
-					excerpt: text.length > 240 ? `${text.slice(0, 237).trimEnd()}…` : text,
-					sectionTitle: !titleMatch ? (section?.title ?? null) : null
-				}
+				result,
+				matches: terms.filter((term) => visible.includes(term)).length
 			};
 		})
 		.filter((item) => item !== null)
-		.sort((a, b) => b.score - a.score || a.order - b.order)
+		.sort((a, b) => b.score - a.score || b.matches - a.matches || a.order - b.order)
 		.map((item) => item.result);
+}
+
+/** Use the same readable articles and the caller's link format for every source of results. */
+export function searchHelp(
+	rawQuery: string,
+	articles = getHelpArticles(),
+	hrefFor = helpHref
+): HelpSearchResult[] {
+	const query = helpQuery(rawQuery);
+	const exact = searchHelpText(query, articles, hrefFor);
+	const match = matchGuides(query, articles);
+	if (match.kind === 'outOfScope' || !match.query.length) return exact;
+
+	const question = /[?!.]$|^(?:wie|wo|was|warum|wieso|wann|kann|könnte|ich|welche\w*)\b/iu.test(
+		query
+	);
+	const results = new Map<string, HelpSearchResult>();
+	function add(hit: HelpSearchResult) {
+		if (!results.has(hit.article.id)) results.set(hit.article.id, hit);
+	}
+	// Keep literal ranking and section anchors for keywords. Questions should
+	// lead straight to the relevant action, even when filler words occur in prose.
+	if (!question) exact.forEach(add);
+	const cards =
+		match.kind === 'guide'
+			? [match.card]
+			: match.ranked
+					.filter((row) => row.overlap > match.query.length / 2)
+					.slice(0, 3)
+					.map((row) => row.card);
+	for (const card of cards) {
+		for (const [id, sectionId] of card.references) {
+			if (results.has(id)) continue;
+			const article = articles.find((item) => item.id === id);
+			const section = article?.sections.find((item) => item.id === sectionId);
+			if (article && section) add(resultFor(article, hrefFor, section));
+		}
+	}
+	if (question || !exact.length) {
+		const terms = match.query.join(' ');
+		if (terms !== normalize(query))
+			searchHelpText(terms, articles, hrefFor, results.size > 0).forEach(add);
+	}
+	if (question) exact.forEach(add);
+	// A recognised synonym may occur only on the task card, not in the article text.
+	if (results.size === 1 && match.kind === 'guide') {
+		const guide = articles.find((item) => item.id === match.card.references[0][0]);
+		const topic = articles.find((item) => item.id === guide?.topic);
+		if (topic) add(resultFor(topic, hrefFor));
+	}
+	return [...results.values()];
 }
 
 export function helpIndexData(rawQuery: string | null, user: HelpViewer, hrefFor = helpHref) {

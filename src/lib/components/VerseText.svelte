@@ -31,6 +31,7 @@
 		highlights = [],
 		wordOffset = 0,
 		wordPositionOffset = 0,
+		selectable = false,
 		completeVerse = true
 	}: {
 		segments: VerseSegment[];
@@ -49,6 +50,7 @@
 		wordPositionOffset?: number;
 		/** False for slices already normalized together before splitting the verse lead. */
 		completeVerse?: boolean;
+		selectable?: boolean;
 	} = $props();
 
 	function matchesStrong(segment: Extract<VerseSegment, { kind: 'w' }>, strong: string | null) {
@@ -115,8 +117,9 @@
 
 {#snippet chunk(item: DisplayChunk)}
 	{#if item.kind === 'text'}
-		{#if item.color}<span
-				class="partial-highlight"
+		{#if item.color || (selectable && item.word !== null)}<span
+				data-reader-word={selectable ? item.word : null}
+				class:partial-highlight={item.color}
 				data-verse-marker-run={item.color}
 				style:--saved-marker-color={item.color}>{item.text}</span
 			>{:else}{item.text}{/if}
@@ -128,6 +131,7 @@
 			class="strong"
 			class:active={matchesStrong(item.segment, activeStrong)}
 			class:has-highlight={item.color}
+			data-reader-word={selectable ? item.word : null}
 			data-strong={item.segment.strong}
 			data-strongs={item.segment.strongs?.join(' ')}
 			title={item.segment.morph ?? undefined}
@@ -140,6 +144,7 @@
 	{:else if item.kind === 'em'}
 		<em
 			class:has-highlight={item.color}
+			data-reader-word={selectable ? item.word : null}
 			data-verse-marker-run={item.color}
 			style:--saved-marker-color={item.color}>{item.text}</em
 		>
@@ -188,7 +193,7 @@
 		white-space: nowrap;
 	}
 
-	/* Tagged words are darker and get an underline on hover, the affordance the old site used too. */
+	/* Touch readers can discover tagged words without hovering. */
 	.strong {
 		display: inline;
 		padding: 0;
@@ -201,8 +206,20 @@
 		cursor: pointer;
 		text-decoration-line: underline;
 		text-decoration-style: dotted;
-		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-decoration-thickness: 1px;
+		text-decoration-color: color-mix(in oklab, currentColor 28%, transparent);
 		text-underline-offset: 0.2em;
+	}
+
+	@media (any-hover: hover) {
+		:global(.flow-verse) .strong {
+			text-decoration-line: none;
+		}
+
+		:global(.flow-verse:hover) .strong,
+		:global(.flow-verse:has(:focus-visible)) .strong {
+			text-decoration-line: underline;
+		}
 	}
 
 	.strong:hover,

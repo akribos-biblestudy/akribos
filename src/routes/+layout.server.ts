@@ -1,6 +1,7 @@
+import { version as packageVersion } from '../../package.json';
+import { latestWebReleaseTag, newestUnread } from '$lib/server/news/posts';
 import { getDb } from '$lib/server/db';
 import { listSavedReaderWorkspaces } from '$lib/server/repositories/saved-reader-workspaces';
-import { listBibles } from '$lib/server/repositories/resources';
 import { workspaceColumns, writeWorkspaceCompatibilityCookies } from '$lib/server/reader-workspace';
 import { resolveReaderWorkspaceContext } from '$lib/server/reader-workspace-context';
 import {
@@ -18,7 +19,7 @@ import type { ReadableResource } from '$lib/server/repositories/resources';
 /**
  * Data every page needs: the available translations and the reader's column selection.
  *
- * Resources are cached in the process, so this costs no query on most requests.
+ * The layout and the Reader page share one workspace lookup and run concurrently.
  */
 export async function load({ cookies, locals, url }) {
 	// The embedded editor has no Reader. In particular, do not resolve a saved
@@ -26,12 +27,14 @@ export async function load({ cookies, locals, url }) {
 	if (isAppEditorPath(url.pathname)) {
 		return {
 			appEditor: true,
+			siteVersion: packageVersion,
+			unreadNews: null,
 			initializeReaderWorkspace: false,
 			savedWorkspaces: [] as SavedWorkspaceSummary[],
 			activeSavedWorkspaceId: null,
 			activeSavedWorkspaceVersion: null,
 			activeSavedWorkspaceContentVersion: null,
-			bibles: [] as Awaited<ReturnType<typeof listBibles>>,
+			bibles: [] as ReadableResource[],
 			defaultBibleId: null,
 			copyReferencePosition: locals.user?.copyReferencePosition ?? 'before',
 			copyIncludeSource: locals.user?.copyIncludeSource ?? false,
@@ -48,10 +51,8 @@ export async function load({ cookies, locals, url }) {
 	if (cookies.get('analytics-consent') !== undefined)
 		cookies.delete('analytics-consent', { path: '/' });
 	const db = getDb();
-	const bibles = await listBibles(db, locals.user?.id);
-	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
-		? locals.user!.defaultBibleId
-		: null;
+	// Write compatibility cookies as soon as the shared workspace resolves. Waiting for
+	// release metadata first could overwrite a newer Reader redirect with the previous state.
 	const context = await resolveReaderWorkspaceContext({ cookies, locals });
 	const {
 		resources: readerResources,
@@ -66,12 +67,21 @@ export async function load({ cookies, locals, url }) {
 	const theme = readTheme(cookies, locals.user?.theme);
 	if (theme) writeTheme(cookies, theme);
 
-	const savedWorkspaces =
+	const bibles = readerResources.filter((resource) => resource.kind === 'bible');
+	const [unreadNews, webTag, savedWorkspaces] = await Promise.all([
+		locals.user ? newestUnread(db, locals.user.id) : null,
+		latestWebReleaseTag(db),
 		locals.user && !locals.localReader
-			? await listSavedReaderWorkspaces(db, locals.user.id, locals.sessionId!, context.selection)
-			: [];
+			? listSavedReaderWorkspaces(db, locals.user.id, locals.sessionId!, context.selection)
+			: []
+	]);
+	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
+		? locals.user!.defaultBibleId
+		: null;
 	return {
 		appEditor: false,
+		siteVersion: webTag ?? packageVersion,
+		unreadNews,
 		initializeReaderWorkspace,
 		savedWorkspaces,
 		...context.selection,

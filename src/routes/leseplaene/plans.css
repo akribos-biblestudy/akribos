@@ -1,0 +1,106 @@
+.plans {
+	--plan-accent: var(--color-accent-700);
+	--plan-secondary: var(--color-stone-600);
+	--plan-tint: color-mix(in srgb, var(--color-accent-300) 11%, var(--surface-raised));
+	--plan-line: color-mix(in srgb, var(--plan-accent) 24%, var(--surface));
+	max-width: 67rem;
+	width: 100%;
+	margin-inline: auto;
+	padding: 1.75rem clamp(1rem, 3vw, 2rem) 4rem;
+}
+.dark .plans {
+	--plan-accent: var(--color-accent-300);
+	--plan-secondary: var(--color-stone-300);
+	color-scheme: dark;
+}
+.plans .between {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+.plans .muted {
+	font-size: 0.86rem;
+	color: var(--plan-secondary);
+}
+.plans .text-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: var(--plan-accent);
+}
+.plans .text-link:hover {
+	text-decoration: underline;
+}
+:where(.plans) .plan-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.8fr) minmax(18.5rem, 1fr);
+	gap: 1.4rem;
+}
+:where(.plans) .panel {
+	padding: clamp(1.05rem, 2.4vw, 1.55rem);
+	background: var(--surface-raised);
+	border: 1px solid var(--line);
+	border-radius: 1rem;
+	box-shadow: var(--shadow-soft);
+	min-width: 0;
+}
+.plans h2,
+.plans h3,
+.plans .section-title {
+	font: 600 1.55rem/1.2 var(--font-serif);
+}
+.plans h3,
+.plans .section-title {
+	font-size: 1.36rem;
+}
+.plans label,
+.plans legend {
+	font-size: 0.87rem;
+	font-weight: 600;
+	min-width: 0;
+}
+.plans input:not([type='checkbox']),
+.plans select {
+	width: 100%;
+	display: block;
+	min-width: 0;
+	max-width: 100%;
+	padding: 0.55rem 0.65rem;
+	margin-top: 0.35rem;
+	min-height: 2.7rem;
+	border: 1px solid color-mix(in srgb, var(--plan-secondary) 35%, transparent);
+	border-radius: 0.55rem;
+	background: var(--surface-raised);
+	color: inherit;
+	font-size: 0.94rem;
+	font-weight: 400;
+}
+.plans :is(button, a, input, select):focus-visible {
+	outline: 2px solid var(--plan-accent);
+	outline-offset: 3px;
+}
+.plans button:enabled {
+	cursor: pointer;
+}
+@media (max-width: 54rem) {
+	.plans .plan-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+	}
+}
+@media (max-width: 40rem) {
+	.plans {
+		padding-top: 1.1rem;
+	}
+	.plans input:not([type='checkbox']),
+	.plans select {
+		font-size: 1rem;
+	}
+	.plans h2 {
+		font-size: 1.34rem;
+	}
+}

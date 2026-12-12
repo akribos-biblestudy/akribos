@@ -30,6 +30,10 @@ const mock = vi.hoisted(() => ({
 	update: vi.fn(),
 	font: vi.fn()
 }));
+vi.mock('../news/posts', () => ({
+	newestUnread: async () => null,
+	latestWebReleaseTag: async () => null
+}));
 vi.mock('../db', () => ({ getDb: () => ({}) }));
 vi.mock('../repositories/resources', () => ({
 	listReaderResources: mock.resources,
@@ -181,6 +185,14 @@ beforeEach(() => {
 });
 
 describe('native local Reader mode', () => {
+	it('keeps the native account-only news screen behind sign-in', async () => {
+		const source = event('/news', { guest: true });
+		expect(await (await appPage(source)).json()).toMatchObject({
+			type: 'redirect',
+			location: '/login?redirectTo=%2Fnews'
+		});
+		expectNoWorkspaceAccess(source);
+	});
 	it('bootstrap ignores legacy/cookie/previously resolved browser state and retains identity/preferences', async () => {
 		const source = event('/');
 		source.locals.readerWorkspaceContext = Promise.resolve({
@@ -212,6 +224,18 @@ describe('native local Reader mode', () => {
 			location: '/Joh1'
 		});
 		expectNoWorkspaceAccess(source);
+	});
+	it('shares one permitted resource list between the layout and Reader when the default Bible is unavailable', async () => {
+		const bible = { id: 'BIBLE', kind: 'bible' };
+		mock.resources.mockResolvedValue([{ id: 'COMMENT', kind: 'commentary' }, bible]);
+		const result = await (await appPage(event(`/Joh1?${exactState}`))).json();
+		expect(result.type).toBe('success');
+		expect(result.data.bibles).toEqual([bible]);
+		expect(result.data.defaultBibleId).toBeNull();
+		expect(result.data.previewBibleId).toBe(bible.id);
+		expect(result.data.columns).toMatchObject([{ resource: bible, covers: true }]);
+		expect(mock.resources).toHaveBeenCalledTimes(1);
+		expect(mock.bibles).not.toHaveBeenCalled();
 	});
 	it.each([false, true])('GETs never initialize or save a workspace (guest=%s)', async (guest) => {
 		for (const snapshot of snapshots) {

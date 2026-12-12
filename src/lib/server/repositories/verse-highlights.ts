@@ -1,32 +1,43 @@
 /**
  * Verse highlights: which verse (or section of a verse) carries which colour from a reader's palette.
  *
- * A whole-verse highlight (`resourceId` null) applies in every translation and a verse holds at most
- * one — picking a different colour replaces it rather than stacking, matching a physical highlighter.
- * A partial highlight is scoped to one translation's own word range instead, because a selection made
- * in one column's rendering has no general meaning in another; a verse may carry several of these
- * (different sections, possibly different colours) side by side.
+ * Whole verses apply across translations. Editing part of one replaces the shared colour in
+ * that translation with disjoint word ranges. Another translation keeps its own word boundaries.
  */
 
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { countVerseWords, type VerseSegment } from '../../bible/segments.ts';
-import { highlightStyles, resources, verseHighlights, verses } from '../db/schema.ts';
+import {
+	resolveHighlights,
+	type ChapterHighlight,
+	type HighlightEdit
+} from '../../bible/highlight-layout.ts';
+import {
+	highlightStyles,
+	resources,
+	users,
+	verseHighlightExclusions,
+	verseHighlights,
+	verses
+} from '../db/schema.ts';
 import { readableResourceCondition, type ResourceAccessChannel } from './resources.ts';
 
-export type ChapterHighlight = {
-	verse: number;
-	/** Last verse of the section; equal to `verse` unless a translation-specific one spans several. */
-	endVerse: number;
-	styleId: string;
-	color: string;
-	name: string | null;
-	/** Null for a whole-verse highlight; the translation a partial one belongs to otherwise. */
-	resourceId: string | null;
-	/** First covered word of `verse`, last covered word of `endVerse`; null with `resourceId`. */
-	startWord: number | null;
-	endWord: number | null;
-};
+export type { ChapterHighlight } from '../../bible/highlight-layout.ts';
+
+function visibleIn(db: Pick<Database, 'select'>, resourceId: string) {
+	return notExists(
+		db
+			.select({ id: verseHighlightExclusions.highlightId })
+			.from(verseHighlightExclusions)
+			.where(
+				and(
+					eq(verseHighlightExclusions.highlightId, verseHighlights.id),
+					eq(verseHighlightExclusions.resourceId, resourceId)
+				)
+			)
+	);
+}
 
 /**
  * A translation-specific span, as selected in the reader: `start` is a word index in the section's
@@ -115,20 +126,32 @@ export async function listHighlightedVerses(
 				eq(verses.verse, verseHighlights.verse)
 			)
 		)
-		.where(and(eq(verseHighlights.userId, userId), eq(verseHighlights.styleId, styleId)))
+		.where(
+			and(
+				eq(verseHighlights.userId, userId),
+				eq(verseHighlights.styleId, styleId),
+				defaultResourceId ? visibleIn(db, defaultResourceId) : undefined
+			)
+		)
 		.orderBy(asc(verseHighlights.bookId), asc(verseHighlights.chapter), asc(verseHighlights.verse));
 
 	return { style, verses: highlighted };
 }
 
+/**
+ * Old clients allowed overlaps. Replay in write order with a deterministic tie break.
+ * Exclusions belong to the shared row, so deleting its last local fragment won't expose it.
+ */
 export async function loadChapterHighlights(
-	db: Database,
+	db: Pick<Database, 'select'>,
 	userId: string,
 	book: number,
-	chapter: number
-): Promise<ChapterHighlight[]> {
+	chapter: number,
+	resourceId: string
+) {
 	return db
 		.select({
+			id: verseHighlights.id,
 			verse: verseHighlights.verse,
 			endVerse: verseHighlights.endVerse,
 			styleId: verseHighlights.styleId,
@@ -142,26 +165,38 @@ export async function loadChapterHighlights(
 		.innerJoin(highlightStyles, eq(highlightStyles.id, verseHighlights.styleId))
 		.where(
 			and(
-				eq(verseHighlights.userId, userId),
-				eq(verseHighlights.bookId, book),
-				eq(verseHighlights.chapter, chapter)
+				inChapter(userId, book, chapter),
+				or(isNull(verseHighlights.resourceId), eq(verseHighlights.resourceId, resourceId)),
+				visibleIn(db, resourceId)
 			)
+		)
+		.orderBy(
+			asc(verseHighlights.updatedAt),
+			asc(verseHighlights.createdAt),
+			asc(sql`${verseHighlights.resourceId} is not null`),
+			asc(verseHighlights.id)
 		);
 }
 
-type ResolvedRange = { resourceId: string; endVerse: number; start: number; end: number };
+function inChapter(userId: string, book: number, chapter: number) {
+	return and(
+		eq(verseHighlights.userId, userId),
+		eq(verseHighlights.bookId, book),
+		eq(verseHighlights.chapter, chapter)
+	);
+}
 
-/** How many words the reader's rendering of one verse has, or 0 when there is no such verse. */
-async function wordCountAt(
-	db: Database,
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Stored = ChapterHighlight & { id: string };
+
+async function loadWordCounts(
+	db: Transaction,
 	userId: string,
-	resourceId: string,
-	book: number,
-	chapter: number,
-	verse: number
-): Promise<number> {
-	const [row] = await db
-		.select({ segments: verses.segments })
+	{ book, chapter }: SectionReference,
+	resourceId: string
+) {
+	const rows = await db
+		.select({ verse: verses.verse, segments: verses.segments })
 		.from(verses)
 		.innerJoin(resources, eq(resources.id, verses.resourceId))
 		.where(
@@ -169,187 +204,206 @@ async function wordCountAt(
 				eq(verses.resourceId, resourceId),
 				eq(verses.bookId, book),
 				eq(verses.chapter, chapter),
-				eq(verses.verse, verse),
 				eq(resources.kind, 'bible'),
 				readableResourceCondition(userId)
 			)
-		)
-		.limit(1);
-	return row ? countVerseWords(row.segments) : 0;
+		);
+	return new Map(rows.map((row) => [row.verse, countVerseWords(row.segments)]));
 }
 
-/**
- * Clamps a reader-supplied span to the word counts of the verses it actually starts and ends in, and
- * collapses a single-verse span to a whole-verse highlight (`null`) when it turns out to cover that
- * verse entirely — the same rule the reader applies client-side, re-checked here because a request is
- * never trusted at face value. A span across several verses is never collapsed: it stays specific to
- * the translation it was drawn in, since the verses in between are only "whole" in that rendering.
- *
- * `undefined` means the span does not resolve to real verses at all (unknown resource or reference, or
- * a verse with no words), which the caller treats as a no-op.
- */
-async function resolvePartialRange(
+/** Keep stable ids and dates on unaffected runs, including marks in the rest of the chapter. */
+async function saveLocalRuns(
+	tx: Transaction,
+	userId: string,
+	{ book, chapter }: SectionReference,
+	resourceId: string,
+	before: Stored[],
+	after: ChapterHighlight[],
+	edit: HighlightEdit
+) {
+	const shared = new Set(after.filter((h) => h.resourceId === null).map((h) => h.verse));
+	const key = (h: ChapterHighlight) =>
+		[h.verse, h.startWord, h.endVerse, h.endWord, h.styleId].join(':');
+	const added = new Map(after.filter((h) => h.resourceId !== null).map((h) => [key(h), h]));
+	const removed: string[] = [];
+	const exclusions: { highlightId: string; resourceId: string }[] = [];
+	for (const h of before) {
+		if (h.resourceId !== null) {
+			if (!added.delete(key(h))) removed.push(h.id);
+		} else if (
+			!shared.has(h.verse) &&
+			(edit.startWord !== null || h.verse < edit.verse || h.verse > edit.endVerse)
+		) {
+			exclusions.push({ highlightId: h.id, resourceId });
+		}
+	}
+	if (exclusions.length) await tx.insert(verseHighlightExclusions).values(exclusions);
+	if (removed.length) await tx.delete(verseHighlights).where(inArray(verseHighlights.id, removed));
+	if (added.size)
+		await tx.insert(verseHighlights).values(
+			[...added.values()].map((h) => ({
+				userId,
+				bookId: book,
+				chapter,
+				resourceId,
+				verse: h.verse,
+				endVerse: h.endVerse,
+				startWord: h.startWord,
+				endWord: h.endWord,
+				styleId: h.styleId
+			}))
+		);
+}
+
+async function changeHighlight(
 	db: Database,
 	userId: string,
-	reference: { book: number; chapter: number; verse: number },
-	range: WordRange
-): Promise<ResolvedRange | null | undefined> {
-	const endVerse = Math.max(reference.verse, range.endVerse ?? reference.verse);
+	reference: SectionReference,
+	styleId: string | null,
+	range?: WordRange | null
+) {
+	const { book, chapter, verse } = reference;
+	await db.transaction(async (tx) => {
+		// Serialize read/modify/write even when a chapter has no highlights to lock yet.
+		const [owner] = await tx
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.id, userId))
+			.for('update');
+		if (!owner) return;
+		const [paint] =
+			styleId === null
+				? []
+				: await tx
+						.select({
+							styleId: highlightStyles.id,
+							color: highlightStyles.color,
+							name: highlightStyles.name
+						})
+						.from(highlightStyles)
+						.where(and(eq(highlightStyles.id, styleId), eq(highlightStyles.userId, userId)));
+		if (styleId !== null && !paint) return;
 
-	const startCount = await wordCountAt(
-		db,
-		userId,
-		range.resourceId,
-		reference.book,
-		reference.chapter,
-		reference.verse
-	);
-	if (startCount === 0) return undefined;
+		const edit: HighlightEdit = {
+			verse,
+			endVerse: Math.max(verse, reference.verseEnd ?? verse),
+			startWord: null,
+			endWord: null,
+			paint: paint ?? null
+		};
 
-	const endCount =
-		endVerse === reference.verse
-			? startCount
-			: await wordCountAt(
-					db,
-					userId,
-					range.resourceId,
-					reference.book,
-					reference.chapter,
-					endVerse
+		if (range) {
+			const { resourceId } = range;
+			const endVerse = Math.max(verse, range.endVerse ?? verse);
+			const counts = await loadWordCounts(tx, userId, reference, resourceId);
+			const first = counts.get(verse);
+			const last = counts.get(endVerse);
+			if (!first || !last) return;
+			const startWord = Math.min(Math.max(0, range.start), first - 1);
+			const endWord = Math.min(Math.max(verse === endVerse ? startWord : 0, range.end), last - 1);
+			const before = await loadChapterHighlights(tx, userId, book, chapter, resourceId);
+			// A full, newly drawn verse is shared. A local run that has grown to fill a
+			// verse must still be editable and removable in its original translation.
+			const full = verse === endVerse && startWord === 0 && endWord === first - 1;
+			const existing =
+				full &&
+				resolveHighlights(before, resourceId, counts).some(
+					(h) =>
+						h.resourceId === resourceId &&
+						h.verse === verse &&
+						h.endVerse === verse &&
+						h.startWord === startWord &&
+						h.endWord === endWord
 				);
-	if (endCount === 0) return undefined;
+			if (!full || existing || !paint) {
+				const localEdit = { ...edit, startWord, endWord, endVerse };
+				const after = resolveHighlights(before, resourceId, counts, localEdit);
+				await saveLocalRuns(tx, userId, reference, resourceId, before, after, localEdit);
+				return;
+			}
+		}
 
-	const start = Math.min(Math.max(range.start, 0), startCount - 1);
-	const end = Math.min(Math.max(range.end, 0), endCount - 1);
+		// Split any local spans crossing the shared edit at their own translation's boundaries.
+		const affected = await tx
+			.selectDistinct({ resourceId: verseHighlights.resourceId })
+			.from(verseHighlights)
+			.where(
+				and(
+					inChapter(userId, book, chapter),
+					sql`${verseHighlights.resourceId} is not null and ${verseHighlights.verse} <= ${edit.endVerse}
+					and ${verseHighlights.endVerse} >= ${verse}`
+				)
+			);
+		for (const { resourceId } of affected) {
+			if (!resourceId) continue;
+			const counts = await loadWordCounts(tx, userId, reference, resourceId);
+			if (!counts.size) continue;
+			const before = await loadChapterHighlights(tx, userId, book, chapter, resourceId);
+			const after = resolveHighlights(before, resourceId, counts, edit);
+			await saveLocalRuns(tx, userId, reference, resourceId, before, after, edit);
+		}
 
-	if (endVerse === reference.verse) {
-		const orderedEnd = Math.max(start, end);
-		if (start === 0 && orderedEnd === startCount - 1) return null;
-		return { resourceId: range.resourceId, endVerse, start, end: orderedEnd };
-	}
+		const numbers = Array.from({ length: edit.endVerse - verse + 1 }, (_, i) => verse + i);
+		if (!paint) {
+			await tx
+				.delete(verseHighlights)
+				.where(
+					and(
+						inChapter(userId, book, chapter),
+						isNull(verseHighlights.resourceId),
+						inArray(verseHighlights.verse, numbers)
+					)
+				);
+			return;
+		}
 
-	return { resourceId: range.resourceId, endVerse, start, end };
+		const shared = await tx
+			.insert(verseHighlights)
+			.values(
+				numbers.map((v) => ({
+					userId,
+					bookId: book,
+					chapter,
+					verse: v,
+					endVerse: v,
+					styleId: paint.styleId
+				}))
+			)
+			.onConflictDoUpdate({
+				target: [
+					verseHighlights.userId,
+					verseHighlights.bookId,
+					verseHighlights.chapter,
+					verseHighlights.verse
+				],
+				targetWhere: sql`${verseHighlights.resourceId} is null`,
+				set: { styleId: paint.styleId, updatedAt: sql`clock_timestamp()` }
+			})
+			.returning({ id: verseHighlights.id });
+		await tx.delete(verseHighlightExclusions).where(
+			inArray(
+				verseHighlightExclusions.highlightId,
+				shared.map((h) => h.id)
+			)
+		);
+	});
 }
 
-/** The verses a whole-verse section covers, which is stored as one row each. */
-function versesOf(reference: SectionReference): number[] {
-	const last = Math.max(reference.verse, reference.verseEnd ?? reference.verse);
-	const out: number[] = [];
-	for (let verse = reference.verse; verse <= last; verse += 1) out.push(verse);
-	return out;
-}
-
-/** A no-op if `styleId` does not name one of this user's own styles. */
-export async function setVerseHighlight(
+export function setVerseHighlight(
 	db: Database,
 	userId: string,
 	reference: SectionReference,
 	styleId: string,
 	range?: WordRange | null
-): Promise<void> {
-	const [style] = await db
-		.select({ id: highlightStyles.id })
-		.from(highlightStyles)
-		.where(and(eq(highlightStyles.id, styleId), eq(highlightStyles.userId, userId)))
-		.limit(1);
-	if (!style) return;
-
-	const resolved = range ? await resolvePartialRange(db, userId, reference, range) : null;
-	if (resolved === undefined) return;
-
-	if (resolved) {
-		await db
-			.insert(verseHighlights)
-			.values({
-				userId,
-				styleId,
-				bookId: reference.book,
-				chapter: reference.chapter,
-				verse: reference.verse,
-				endVerse: resolved.endVerse,
-				resourceId: resolved.resourceId,
-				startWord: resolved.start,
-				endWord: resolved.end
-			})
-			.onConflictDoUpdate({
-				target: [
-					verseHighlights.userId,
-					verseHighlights.resourceId,
-					verseHighlights.bookId,
-					verseHighlights.chapter,
-					verseHighlights.verse,
-					verseHighlights.endVerse,
-					verseHighlights.startWord,
-					verseHighlights.endWord
-				],
-				targetWhere: sql`${verseHighlights.resourceId} is not null`,
-				set: { styleId, updatedAt: new Date() }
-			});
-		return;
-	}
-
-	// A whole-verse section is one row per verse, so that recolouring a single verse later replaces
-	// what it got here instead of stacking a second colour on it.
-	await db
-		.insert(verseHighlights)
-		.values(
-			versesOf(reference).map((verse) => ({
-				userId,
-				styleId,
-				bookId: reference.book,
-				chapter: reference.chapter,
-				verse,
-				endVerse: verse
-			}))
-		)
-		.onConflictDoUpdate({
-			target: [
-				verseHighlights.userId,
-				verseHighlights.bookId,
-				verseHighlights.chapter,
-				verseHighlights.verse
-			],
-			targetWhere: sql`${verseHighlights.resourceId} is null`,
-			set: { styleId, updatedAt: new Date() }
-		});
+) {
+	return changeHighlight(db, userId, reference, styleId, range);
 }
 
-export async function removeVerseHighlight(
+export function removeVerseHighlight(
 	db: Database,
 	userId: string,
 	reference: SectionReference,
 	range?: WordRange | null
-): Promise<void> {
-	if (range) {
-		await db
-			.delete(verseHighlights)
-			.where(
-				and(
-					eq(verseHighlights.userId, userId),
-					eq(verseHighlights.bookId, reference.book),
-					eq(verseHighlights.chapter, reference.chapter),
-					eq(verseHighlights.verse, reference.verse),
-					eq(
-						verseHighlights.endVerse,
-						Math.max(reference.verse, range.endVerse ?? reference.verse)
-					),
-					eq(verseHighlights.resourceId, range.resourceId),
-					eq(verseHighlights.startWord, range.start),
-					eq(verseHighlights.endWord, range.end)
-				)
-			);
-		return;
-	}
-
-	await db
-		.delete(verseHighlights)
-		.where(
-			and(
-				eq(verseHighlights.userId, userId),
-				eq(verseHighlights.bookId, reference.book),
-				eq(verseHighlights.chapter, reference.chapter),
-				inArray(verseHighlights.verse, versesOf(reference)),
-				sql`${verseHighlights.resourceId} is null`
-			)
-		);
+) {
+	return changeHighlight(db, userId, reference, null, range);
 }

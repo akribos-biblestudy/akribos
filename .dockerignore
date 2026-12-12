@@ -12,9 +12,12 @@ var
 docs
 static/videos
 
-# The bundled source bibles are ~37 MB and are only needed when seeding, which is done from a
-# checkout or through the admin UI — not from inside the image.
+# Include only the two source Bibles used by the explicit dev target.
 data/*
+!data/bibles/
+data/bibles/*
+!data/bibles/GER_LUTH1912.xml
+!data/bibles/GER_ELB1905_STRONG.xml
 # Startup backfills existing Hebrew lexicons from this bundled translation.
 !data/hebrewstrong.xml
 !data/lemmas/

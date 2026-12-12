@@ -1,3 +1,5 @@
+import { colors, escapeHtml } from '../../mail/brand.ts';
+
 type TransactionalMail = {
 	subject: string;
 	text: string;
@@ -15,24 +17,6 @@ type TemplateContent = {
 	ignoreNote: string;
 	code?: string;
 };
-
-const colors = {
-	ink: '#17231d',
-	green: '#1f543b',
-	lime: '#b9db84',
-	cream: '#f4f0e7',
-	muted: '#68746c',
-	white: '#ffffff'
-} as const;
-
-function escapeHtml(value: string): string {
-	return value.replace(
-		/[&<>"']/g,
-		(character) =>
-			({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ??
-			character
-	);
-}
 
 function renderHtml(content: TemplateContent): string {
 	const link = escapeHtml(content.link);

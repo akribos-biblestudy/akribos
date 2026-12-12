@@ -136,13 +136,13 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 	if (canonical !== `/${input}`) redirect(301, `${canonical}${url.search}`);
 
 	const db = getDb();
-	const bibles = await listBibles(db, locals.user?.id);
+	const context = await resolveReaderWorkspaceContext({ cookies, locals });
+	const { resources: readerResources, workspace: persistedWorkspace, activeSaved } = context;
+	const bibles = readerResources.filter((resource) => resource.kind === 'bible');
 	if (bibles.length === 0) {
 		error(503, 'Es ist noch keine Bibelübersetzung importiert.');
 	}
 
-	const context = await resolveReaderWorkspaceContext({ cookies, locals });
-	const { resources: readerResources, workspace: persistedWorkspace, activeSaved } = context;
 	const decodedUrlState = decodeReaderUrlState(url);
 	const awaitingInitialViewport = !decodedUrlState && context.awaitingInitialViewport;
 	let workspace = decodedUrlState
@@ -231,7 +231,6 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 		redirect(302, readerUrl(canonical, readerState));
 	}
 
-	const coverage = await bookCoverage(db, [...new Set(selectedBibles)]);
 	let columnIndex = 0;
 	const columnDefinitions = workspace.tiles.flatMap((tile, tileIndex) => {
 		const activeTab = activeReaderTab(tile);
@@ -244,13 +243,11 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 				tileId: tile.id,
 				activeTab,
 				resource,
-				bibleCellIndex: resource.kind === 'bible' ? 0 : null,
-				/** False when this translation does not contain the current book at all. */
-				covers: coverage.get(resource.id)?.has(activeTab.reference.book) ?? false
+				bibleCellIndex: resource.kind === 'bible' ? 0 : null
 			}
 		];
 	});
-	const columns = await Promise.all(
+	const columnsPromise = Promise.all(
 		columnDefinitions.map(async (column) => {
 			const [initialChapter, lexiconEntry] = await Promise.all([
 				loadReaderTabChapter(
@@ -270,10 +267,12 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 		})
 	);
 
-	// Verse lists, so a signed-in reader can add a verse without leaving the chapter. The most recently
-	// used list is offered first, which is the one they are working in.
-	const lists = locals.user ? await listVerseLists(db, locals.user.id) : [];
-	const highlightStyles = locals.user ? await listHighlightStyles(db, locals.user.id) : [];
+	const [columns, coverage, lists, highlightStyles] = await Promise.all([
+		columnsPromise,
+		bookCoverage(db, [...new Set(selectedBibles)]),
+		locals.user ? listVerseLists(db, locals.user.id) : [],
+		locals.user ? listHighlightStyles(db, locals.user.id) : []
+	]);
 
 	// Public scripture text is the same for everyone; a signed-in reader's page is not.
 	setHeaders({
@@ -295,7 +294,10 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 		workspace,
 		readerState,
 		searchQueries,
-		columns,
+		columns: columns.map((column) => ({
+			...column,
+			covers: coverage.get(column.resource.id)?.has(column.activeTab.reference.book) ?? false
+		})),
 		navigation: {
 			previous: previousChapter(reference.book, reference.chapter),
 			next: nextChapter(reference.book, reference.chapter),
@@ -825,10 +827,12 @@ export const actions = {
 		const form = await request.formData();
 		const listId = String(form.get('listId') ?? '');
 		const reference = parseReference(String(form.get('reference') ?? ''));
-		if (!reference?.verse) return fail(400, { error: 'reference' });
+		if (!reference?.verse || !isReferenceInCanon(reference))
+			return fail(400, { error: 'reference' });
+		const verse = sectionReferenceFromForm(reference, reference.verse, form);
 
 		const db = getDb();
-		const verse = { book: reference.book, chapter: reference.chapter, verse: reference.verse };
+
 		if (!listId) {
 			const title = parseVerseListTitle(form.get('title'));
 			if (!title) return fail(400, { error: 'title' });
@@ -850,32 +854,34 @@ export const actions = {
 		const form = await request.formData();
 		const listId = String(form.get('listId') ?? '');
 		const reference = parseReference(String(form.get('reference') ?? ''));
-		if (!reference?.verse) return fail(400, { error: 'reference' });
+		if (!reference?.verse || !isReferenceInCanon(reference))
+			return fail(400, { error: 'reference' });
+		const verse = sectionReferenceFromForm(reference, reference.verse, form);
 
 		const db = getDb();
 		const access = await findListAccess(db, listId, locals.user.id);
 		if (!access) return fail(404, { error: 'list' });
 
-		await removeVerseFromList(
-			db,
-			access.list.id,
-			{ book: reference.book, chapter: reference.chapter, verse: reference.verse },
-			{ userId: locals.user.id, isOwner: access.isOwner }
-		);
+		const removedVerses = await removeVerseFromList(db, access.list.id, verse, {
+			userId: locals.user.id,
+			isOwner: access.isOwner
+		});
 
-		return { removed: true, listId: access.list.id };
+		return {
+			removed: true,
+			listId: access.list.id,
+			removedReferences: removedVerses.map((verse) =>
+				formatReference({ book: reference.book, chapter: reference.chapter, verse })
+			)
+		};
 	},
 
 	/**
 	 * Picking a colour from the verse menu's swatches. Silently ignored for a style that is not the
 	 * signed-in reader's own — there is nothing a reader could usefully be told there.
 	 *
-	 * No part of the reader currently sends `resourceId`/`startWord`/`endWord` or `endVerse`: marking
-	 * happens from a verse number's menu and covers whole verses. The fields are still read, and the
-	 * repository still stores what they describe, because the stored shape supports word ranges and
-	 * multi-verse sections and highlights written that way have to stay writable and removable. The
-	 * repository re-validates every index against the verses' real word counts, so a request that
-	 * makes them up can at worst end up a no-op or a whole-verse highlight, never an out-of-bounds one.
+	 * Full passages send the end verse separately. Excerpts also carry their translation and
+	 * inclusive word indices. The repository checks the bounds against that translation.
 	 */
 	setHighlight: async ({ request, locals }) => {
 		if (!locals.user) redirect(303, '/login');
@@ -925,7 +931,7 @@ function endVerseFromForm(form: FormData, verse: number): number | null {
 	if (raw === null) return null;
 
 	const endVerse = Number(raw);
-	if (!Number.isInteger(endVerse) || endVerse <= verse) return null;
+	if (!Number.isInteger(endVerse) || endVerse <= verse || endVerse > 999) return null;
 	return endVerse;
 }
 

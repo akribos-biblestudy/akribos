@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getHelpArticle, helpArticles, helpTopics } from './catalog';
-import { helpPlainText, helpQuery, searchHelp } from './search';
+import { helpIndexData, helpPlainText, helpQuery, searchHelp, searchHelpText } from './search';
 import { loadHelpTopic, redirectHelpGuide } from './load-topic';
 import { helpAnchor } from './links';
+import { tasks } from '../../../scripts/help/corpus';
+import { guideCards } from '$lib/server/help/guide-cards';
 
 describe('help search', () => {
 	it('finds German words with umlauts or keyboard transliterations', () => {
@@ -56,6 +58,93 @@ describe('help search', () => {
 			expect(result.article).not.toHaveProperty('sections');
 			expect(result.article).not.toHaveProperty('keywords');
 			expect(result.excerpt.length).toBeLessThanOrEqual(240);
+		}
+	});
+});
+
+describe('editorial help search', () => {
+	it('answers a natural question with unique article snippets and a link to the first relevant step', () => {
+		const query = 'Wie mache ich eine Wortstudie';
+		const { results } = helpIndexData(query, null);
+		expect(results[0]).toMatchObject({
+			article: { id: 'wortstudie-durchfuehren' },
+			href: '/help/strong#wortstudie-durchfuehren--schnellstart',
+			sectionTitle: 'Vom angeklickten Wort zur Wortstudie'
+		});
+		const ids = results.map(({ article }) => article.id);
+		expect(ids).toContain('woerter-und-strong-finden');
+		expect(new Set(ids).size).toBe(results.length);
+		expect(searchHelp(query + '?')).toEqual(results);
+		for (const { article, excerpt } of results) {
+			expect(article).not.toHaveProperty('sections');
+			expect(article).not.toHaveProperty('keywords');
+			expect(excerpt).not.toContain('<');
+			expect(excerpt.length).toBeLessThanOrEqual(240);
+		}
+	});
+
+	it('keeps literal matches, their order and original section links for keywords', () => {
+		for (const query of [
+			'Wortstudie',
+			'Stiftsymbol',
+			'Import Export',
+			'Arbeitsbereich',
+			'API-Schlüssel'
+		]) {
+			const literal = searchHelpText(query);
+			expect(literal.length).toBeGreaterThan(0);
+			expect(searchHelp(query).slice(0, literal.length)).toEqual(literal);
+		}
+	});
+
+	it('uses the native link builder for editorial results and related topics too', () => {
+		const { results } = helpIndexData(
+			'Wo ändere ich die Schritfgröße?',
+			{ role: 'user' },
+			(article, section) => article.path + (section ? '#' + section : '')
+		);
+		expect(results[0]).toMatchObject({
+			article: { path: '/help/konto/leseansicht-anpassen' },
+			href: '/help/konto/leseansicht-anpassen#textgroesse'
+		});
+		expect(results.map((hit) => hit.href)).toContain('/help/konto');
+	});
+
+	it('never sends GET input to a provider and never reuses administrator results', () => {
+		const fetch = vi
+			.spyOn(globalThis, 'fetch')
+			.mockRejectedValue(new Error('unexpected network request'));
+		try {
+			const query = 'Wo kann ich die Datenbanksicherung herunterladen?';
+			expect(helpIndexData(query, { role: 'admin' }).results[0]?.href).toBe(
+				'/help/administration#backups-einrichten--sofort'
+			);
+			for (const user of [null, { role: 'user' as const }]) {
+				expect(helpIndexData(query, user).results).toEqual([]);
+				expect(
+					JSON.stringify(helpIndexData('Wie erstelle ich ein Sofort-Backup?', user))
+				).not.toContain('/help/administration');
+			}
+			expect(
+				helpIndexData('Wie mache ich eine Wortstudie?', { role: 'user' }).results.length
+			).toBeGreaterThan(1);
+			expect(fetch).not.toHaveBeenCalled();
+		} finally {
+			fetch.mockRestore();
+		}
+	});
+
+	it('finds the editorial source among the first three articles for each example task', () => {
+		for (const [id, questions] of tasks) {
+			const card = guideCards.find((item) => item.id === id)!;
+			const viewer = id === 'backup' ? { role: 'admin' as const } : null;
+			for (const question of questions) {
+				const hits = helpIndexData(question, viewer).results.slice(0, 3);
+				expect(
+					hits.map((hit) => hit.article.id),
+					question
+				).toContain(card.references[0][0]);
+			}
 		}
 	});
 });

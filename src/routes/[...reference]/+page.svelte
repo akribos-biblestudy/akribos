@@ -1,6 +1,10 @@
 <script lang="ts">
+	import type { HighlightRange } from '$lib/bible/segments';
+	import ReaderTabContent from '$lib/components/ReaderTabContent.svelte';
+	import ReaderPlanRow from '$lib/reading-plans/ReaderPlanRow.svelte';
 	import { placeVerseNotes } from '$lib/bible/verse-notes';
 	import { formatCopiedVerses } from '$lib/bible/copy-verse';
+	import { mousePassages, type Grips, type Passage } from '$lib/reader/mouse-passage';
 	import { selectedBibleVerses } from '$lib/reader/copy-selection';
 	import { rememberBrowserReaderView } from '$lib/reader/browser-tab';
 	import { deserialize, enhance } from '$app/forms';
@@ -38,7 +42,8 @@
 		splitVerseLead,
 		taggedWordSegments
 	} from '$lib/bible/segments';
-	import { spanRangeForVerse } from '$lib/bible/highlight-span';
+	import { chapterWordCounts, resolveHighlights } from '$lib/bible/highlight-layout';
+	import { spanRangeForVerse, type HighlightSpan } from '$lib/bible/highlight-span';
 	import { readerLocation } from '$lib/reader-location.svelte';
 	import { verseHoverPopover, type BibleQuotation } from '$lib/actions/verse-hover-popover';
 	import { renderCommentaryHtml } from '$lib/bible/commentary-html';
@@ -126,7 +131,19 @@
 			(active instanceof HTMLElement && active.isContentEditable)
 		)
 			return;
-		const verses = selectedBibleVerses(window.getSelection());
+		const nativeSelection = window.getSelection();
+		// A fresh keyboard or touch selection takes precedence even while the last verse menu is closing.
+		const selected =
+			nativeSelection && !nativeSelection.isCollapsed ? null : mouseSelection?.passage;
+		const verses = selected
+			? [
+					{
+						reference: passageLabel(selected),
+						text: selected.text,
+						source: data.columns[selected.column]?.resource.abbrev ?? ''
+					}
+				]
+			: selectedBibleVerses(nativeSelection);
 		if (!verses) return;
 		event.clipboardData.setData(
 			'text/plain',
@@ -500,6 +517,7 @@
 			{
 				action: actionUrl('addTab'),
 				readerUrl: currentReaderUrl(),
+				initialKind: columnForTile(tileId)?.resource.kind,
 				tileId
 			},
 			anchor
@@ -514,6 +532,7 @@
 			{
 				action: actionUrl('replaceTabResource'),
 				readerUrl: currentReaderUrl(tab.reference),
+				initialKind: columnForTile(tileId)?.resource.kind,
 				tileId,
 				tabId
 			},
@@ -741,6 +760,89 @@
 		finishSidecarResize(event);
 	}
 
+	let grips = $state<Grips | null>(null);
+	let mouseSelection: ReturnType<typeof mousePassages> | undefined;
+	function bindSelection(node: HTMLElement) {
+		const selection = mousePassages(node, {
+			saved: (chapterKey, resourceId, point) => {
+				const key = `${chapterKey}:${point.verse}:${resourceId}`;
+				return partialHighlightsByKey
+					.get(key)
+					?.find((mark) => point.word >= mark.start && point.word <= mark.end)?.span;
+			},
+			paint: (next) => (grips = next),
+			close: () => verseMenu?.close(),
+			position: (bounds) => verseMenu?.reposition(bounds),
+			show: openPassage
+		});
+		mouseSelection = selection;
+		return {
+			destroy() {
+				selection.destroy();
+				mouseSelection = undefined;
+			}
+		};
+	}
+
+	function passageRef({ book, chapter, verse, printedEnd }: Passage) {
+		return { book, chapter, verse, ...(printedEnd > verse ? { verseEnd: printedEnd } : {}) };
+	}
+
+	function passageLabel(passage: Passage) {
+		return (
+			formatReference(passageRef(passage), { style: 'full' }) + (passage.excerpt ? ' (Auszug)' : '')
+		);
+	}
+
+	function openPassage(anchor: HTMLElement, passage: Passage, bounds: DOMRect, focus: boolean) {
+		const { book, chapter, verse, endVerse, limits, text, column } = passage;
+		const resource = data.columns[column]?.resource;
+		if (!resource) return;
+		const reference = passageRef(passage);
+		const references = Array.from({ length: endVerse - verse + 1 }, (_, i) => ({
+			book,
+			chapter,
+			verse: verse + i
+		}));
+		// A merged local word mark can cover one or more complete verses.
+		// Reopening that exact range must still edit the original row.
+		const matching = partialHighlightsByKey
+			.get(`${book}:${chapter}:${verse}:${limits.resourceId}`)
+			?.find(
+				(h) =>
+					h.span.from.verse === verse &&
+					h.span.to.verse === endVerse &&
+					h.span.from.word === limits.startWord &&
+					h.span.to.word === limits.endWord
+			);
+		const words = passage.excerpt || matching ? limits : undefined;
+		let styleId = matching?.styleId ?? null;
+		if (!words) {
+			const colors = new Set(
+				references.map(
+					(ref) => highlightByKey.get(`${book}:${chapter}:${ref.verse}:${resource.id}`)?.styleId
+				)
+			);
+			styleId = colors.size === 1 ? (colors.values().next().value ?? null) : null;
+		}
+		verseMenu?.openAt(
+			anchor,
+			{
+				reference: formatReference(reference),
+				label: passageLabel(passage),
+				path: referencePath(reference),
+				listReferences: references.map((ref) => formatReference(ref)),
+				text,
+				words,
+				endVerse: endVerse > verse ? endVerse : undefined
+			},
+			styleId,
+			(next) => updateStreamHighlight(book, chapter, verse, next, endVerse, words),
+			{ id: resource.id, name: resource.tabTitle },
+			{ bounds, focus }
+		);
+	}
+
 	function openVerseMenuForWholeVerse(
 		anchor: HTMLElement,
 		book: number,
@@ -765,7 +867,7 @@
 				path: referencePath(reference),
 				text: segmentsToText(segments)
 			},
-			highlightByKey.get(`${book}:${chapter}:${verse}`)?.styleId ?? null,
+			highlightByKey.get(`${book}:${chapter}:${verse}:${resource.id}`)?.styleId ?? null,
 			(styleId) => updateStreamHighlight(book, chapter, verse, styleId),
 			resource
 		);
@@ -1277,7 +1379,13 @@
 	}
 
 	function columnStreamKey(column: (typeof data.columns)[number]): string {
-		return `${column.activeTab.id}:${column.resource.id}`;
+		return JSON.stringify([
+			data.user?.id,
+			data.activeSavedWorkspaceId,
+			column.activeTab.id,
+			column.resource.id,
+			column.resource.sourceRevision
+		]);
 	}
 
 	function sameReference(left: VerseRef | undefined, right: VerseRef): boolean {
@@ -1652,6 +1760,10 @@
 				if (!state) return false;
 				recordTabVisit(column, { kind: 'reference', reference: { ...reference } });
 				clearTabSearch(column.activeTab.id);
+				// Scrolling can leave the loaded route unchanged. An explicit jump back to that
+				// chapter must still realign the stream, even if its server signature repeats.
+				if (!reference.verse && sameReference(column.activeTab.reference, reference))
+					streamSignature = '';
 				await goto(readerUrl(referencePath(reference), state), {
 					invalidateAll: true,
 					noScroll: true
@@ -1732,8 +1844,7 @@
 		const prefix = `${formatReference({ book, chapter, verse })}:`;
 		return [...marks].some((key) => key.startsWith(prefix));
 	}
-	/** Every whole-verse highlight across every loaded chapter, keyed like `data-verse-key`. Partial,
-	 *  translation-specific highlights are looked up separately through `partialHighlightsByKey`. */
+	/** An edited translation may have word runs in place of a shared whole verse. */
 	const highlightByKey = $derived(
 		new Map(
 			allStreamChapters.flatMap((stream) =>
@@ -1742,13 +1853,15 @@
 					.map(
 						(highlight) =>
 							[
-								`${stream.reference.book}:${stream.reference.chapter}:${highlight.verse}`,
+								`${stream.reference.book}:${stream.reference.chapter}:${highlight.verse}:${stream.resourceId}`,
 								highlight
 							] as const
 					)
 			)
 		)
 	);
+
+	const noWordHighlights: HighlightRange[] = [];
 
 	/**
 	 * Translation-specific coloured sections, split back into one painted range per verse and keyed
@@ -1767,10 +1880,7 @@
 				end: number;
 				color: string;
 				styleId: string;
-				startVerse: number;
-				endVerse: number;
-				startWord: number;
-				endWord: number;
+				span: HighlightSpan;
 			}[]
 		> = {};
 		for (const stream of allStreamChapters) {
@@ -1793,10 +1903,7 @@
 						...range,
 						color: highlight.color,
 						styleId: highlight.styleId,
-						startVerse: highlight.verse,
-						endVerse: highlight.endVerse,
-						startWord: highlight.startWord!,
-						endWord: highlight.endWord!
+						span
 					});
 				}
 			}
@@ -1810,31 +1917,31 @@
 		book: number,
 		chapter: number,
 		verse: number,
-		styleId: string | null
+		styleId: string | null,
+		endVerse = verse,
+		words?: Passage['limits']
 	): void {
-		const streams = allStreamChapters.filter(
-			(candidate) => candidate.reference.book === book && candidate.reference.chapter === chapter
-		);
-		if (streams.length === 0) return;
-
-		const style = styleId
-			? data.highlightStyles.find((candidate) => candidate.id === styleId)
-			: undefined;
-		for (const stream of streams) {
-			stream.highlights = stream.highlights.filter(
-				(highlight) => !(highlight.verse === verse && highlight.resourceId === null)
-			);
-			if (style)
-				stream.highlights.push({
+		const style = data.highlightStyles.find((candidate) => candidate.id === styleId);
+		// Inactive tabs can reuse their chapters without a server request.
+		const chapters = new Set([
+			...allStreamChapters,
+			...Array.from(streamsByTab.values()).flatMap((tab) => tab.chapters)
+		]);
+		for (const stream of chapters) {
+			if (stream.reference.book !== book || stream.reference.chapter !== chapter) continue;
+			if (words && words.resourceId !== stream.resourceId) continue;
+			stream.highlights = resolveHighlights(
+				stream.highlights,
+				stream.resourceId,
+				chapterWordCounts(stream.chapter.rows),
+				{
 					verse,
-					endVerse: verse,
-					styleId: style.id,
-					color: style.color,
-					name: style.name,
-					resourceId: null,
-					startWord: null,
-					endWord: null
-				});
+					endVerse,
+					startWord: words?.startWord ?? null,
+					endWord: words?.endWord ?? null,
+					paint: style ? { styleId: style.id, name: style.name, color: style.color } : null
+				}
+			);
 		}
 	}
 
@@ -1908,11 +2015,11 @@
 		return () => document.fonts.removeEventListener('loadingdone', alignAfterFontLoad);
 	});
 
-	$effect(() => {
+	function syncColumnStreams() {
 		const columnsKey = data.columns
 			.map(
 				(column) =>
-					`${column.tileId}:${column.activeTab.id}:${column.resource.id}:${column.activeTab.reference.book}:${column.activeTab.reference.chapter}:${column.activeTab.reference.verse ?? ''}`
+					`${column.tileId}:${columnStreamKey(column)}:${column.activeTab.reference.book}:${column.activeTab.reference.chapter}:${column.activeTab.reference.verse ?? ''}`
 			)
 			.join(',');
 		if (columnsKey === streamSignature) return;
@@ -1936,13 +2043,20 @@
 		columnStreams = data.columns.map((column, index) => {
 			const key = nextStreamKeys[index]!;
 			const cached = streamsByTab.get(key);
-			const containsTarget = cached?.chapters.some(
-				(chapter) =>
-					chapter.reference.book === column.activeTab.reference.book &&
-					chapter.reference.chapter === column.activeTab.reference.chapter
+			const target = column.activeTab.reference;
+			// A chapter jump starts at scrollTop 0, including its heading. If the target was
+			// only prefetched further down, start with the chapter returned by navigation.
+			// A restored tab has its own pixel offset and a verse has an explicit DOM anchor.
+			const restoreOffset =
+				sameReference(referencesByTab.get(key), target) && scrollTopsByTab.has(key);
+			const reusable = cached?.chapters.some(
+				(chapter, position) =>
+					(position === 0 || target.verse != null || restoreOffset) &&
+					chapter.reference.book === target.book &&
+					chapter.reference.chapter === target.chapter
 			);
-			reusedStreams[index] = Boolean(cached && containsTarget);
-			const stream = cached && containsTarget ? cached : columnStreamFromInitial(column);
+			reusedStreams[index] = Boolean(reusable);
+			const stream = cached && reusable ? cached : columnStreamFromInitial(column);
 			stream.loadingPrevious = false;
 			stream.loadingNext = false;
 			cacheStream(key, stream);
@@ -1994,7 +2108,7 @@
 				if (!reusedStreams[index]) void loadStreamNext(index);
 			}
 		});
-	});
+	}
 
 	function suppressProgrammaticFlowScroll(columnIndex: number) {
 		suppressedFlowColumns.add(columnIndex);
@@ -2374,11 +2488,13 @@
 			)
 				continue;
 			const column = flowColumns[index];
-			const target = column && findVerseElement(column, anchor.dataset.verseKey, anchorVerse);
 			if (!column) continue;
+			const [book, chapter] = anchor.dataset.verseKey.split(':').map(Number);
+			const target = findVerseElement(column, anchor.dataset.verseKey, anchorVerse);
 			if (!target) {
-				const [book, chapter] = anchor.dataset.verseKey.split(':').map(Number);
-				if (book && chapter) {
+				// Sparse commentaries may have no entry for the verse. Reloading an already
+				// present chapter would trigger another sync after each next-chapter preload.
+				if (book && chapter && !column.querySelector(`[data-chapter-key="${book}:${chapter}"]`)) {
 					void resetColumnStream(index, { book, chapter, verse: anchorVerse });
 				}
 				continue;
@@ -2389,7 +2505,6 @@
 			// same element keeps being found here and nothing happens. That is what lets a long comment be
 			// read on its own without dragging the Bible text along, and vice versa: the target only jumps
 			// once the reader actually crosses into the next range.
-			const [book, chapter] = anchor.dataset.verseKey.split(':').map(Number);
 			if (trackAddress && book && chapter) {
 				visibleReferences[index] = { book, chapter, verse: anchorVerse };
 			}
@@ -2516,6 +2631,9 @@
 		}
 		return null;
 	}
+	// Set the matching stream before rendering a new tab. Run after the navigation timers
+	// have been initialised, since switching streams cancels pending scroll work.
+	$effect.pre(syncColumnStreams);
 </script>
 
 <svelte:window
@@ -2645,7 +2763,9 @@
 
 			<div
 				bind:this={flowReader}
+				use:bindSelection
 				class="flow-reader"
+				class:selecting={!!grips}
 				style:grid-template-columns={columnTrack}
 				style:grid-template-rows={rowTrack}
 				style:grid-template-areas={layoutDefinition.areas}
@@ -2761,6 +2881,14 @@
 								{historyBusy}
 								onHistory={(direction) => void navigateTabHistory(columnIndex, direction)}
 							/>
+							{#if column.resource.kind === 'bible' && (isMobileViewport ? tileIndex === mobileTile : column.index === (data.columns.find((c) => c.tileId === data.workspace.focusedTileId && c.resource.kind === 'bible') ?? data.columns.find((c) => c.resource.kind === 'bible'))?.index)}
+								<ReaderPlanRow
+									owner={data.user?.id ?? null}
+									reference={toolbarReference(column)}
+									open={(ref) => openTabSearchReference(columnIndex, ref)}
+									href={(ref) => contextualReferenceUrl(columnIndex, ref)}
+								/>
+							{/if}
 							<div class="tile-content">
 								{#if column.resource.kind === 'lexicon'}
 									<ReaderLexiconTab
@@ -2821,28 +2949,10 @@
 										></span>
 									</div>
 								{/if}
-								<div
-									bind:this={flowColumns[columnIndex]}
-									data-flow-column-index={columnIndex}
-									data-resource-id={column.resource.id}
-									data-copy-source={column.resource.abbrev}
-									class="flow-column"
-									class:search-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
-									role="region"
-									aria-label={column.resource.selectionTitle}
-									aria-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
-									onwheel={(event) => onFlowWheel(event, columnIndex)}
-									ontouchstart={() => makeFlowSource(columnIndex)}
-									onpointerdown={() => makeFlowSource(columnIndex)}
-									onfocusin={() => makeFlowSource(columnIndex)}
-									onscroll={() => onFlowScroll(columnIndex)}
-								>
-									{#if activeStream?.chapter.empty}
-										<p class="empty-resource">{t('reader.chapterEmpty')}</p>
-									{/if}
-									{#if columnStream?.loadingPrevious}
-										<p class="loading-chapter" aria-live="polite">…</p>
-									{/if}
+								{#snippet streamContents(
+									column: (typeof data.columns)[number],
+									columnStream: ColumnStream | undefined
+								)}
 									{#each columnStream?.chapters ?? [] as stream (`${stream.reference.book}:${stream.reference.chapter}`)}
 										{@const firstVerse = firstCellVerse(stream, column.bibleCellIndex)}
 										{@const activeReference = column.activeTab.reference}
@@ -2873,12 +2983,12 @@
 													)}
 													{@const leadWordCount = countVerseWords(leadSegments)}
 													{@const mark = highlightByKey.get(
-														`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}`
+														`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}:${column.resource.id}`
 													)}
 													{@const partial =
 														partialHighlightsByKey.get(
 															`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}:${column.resource.id}`
-														) ?? []}
+														) ?? noWordHighlights}
 													{@const isCurrentVerse =
 														stream.reference.book === activeReference.book &&
 														stream.reference.chapter === activeReference.chapter &&
@@ -3001,6 +3111,7 @@
 																><VerseText
 																	segments={leadSegments}
 																	completeVerse={false}
+																	selectable
 																	onStrongClick={(strong, word, wordPosition) =>
 																		openStrong(
 																			strong,
@@ -3022,6 +3133,7 @@
 															<VerseText
 																segments={remainingSegments}
 																completeVerse={false}
+																selectable
 																onStrongClick={(strong, word, wordPosition) =>
 																	openStrong(
 																		strong,
@@ -3138,6 +3250,37 @@
 											{/each}
 										</section>
 									{/each}
+								{/snippet}
+								<div
+									bind:this={flowColumns[columnIndex]}
+									data-flow-column-index={columnIndex}
+									data-resource-id={column.resource.id}
+									data-copy-source={column.resource.abbrev}
+									class="flow-column"
+									class:search-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
+									role="region"
+									aria-label={column.resource.selectionTitle}
+									aria-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
+									onwheel={(event) => onFlowWheel(event, columnIndex)}
+									ontouchstart={() => makeFlowSource(columnIndex)}
+									onpointerdown={() => makeFlowSource(columnIndex)}
+									onfocusin={() => makeFlowSource(columnIndex)}
+									onscroll={() => onFlowScroll(columnIndex)}
+								>
+									{#if activeStream?.chapter.empty}
+										<p class="empty-resource">{t('reader.chapterEmpty')}</p>
+									{/if}
+									{#if columnStream?.loadingPrevious}
+										<p class="loading-chapter" aria-live="polite">…</p>
+									{/if}
+									{#key JSON.stringify([data.user?.id, data.activeSavedWorkspaceId])}
+										<ReaderTabContent
+											{column}
+											stream={columnStream}
+											tabs={tile.tabs}
+											children={streamContents}
+										/>
+									{/key}
 									{#if columnStream?.loadingNext}
 										<p class="loading-chapter" aria-live="polite">…</p>
 									{/if}
@@ -3201,9 +3344,23 @@
 	{/if}
 </div>
 
-<!-- One menu for the whole chapter, opened with whichever verse number was clicked. -->
+{#if grips}
+	{#each ['start', 'end'] as edge (edge)}
+		{@const point = edge === 'start' ? grips.start : grips.end}
+		<span
+			aria-hidden="true"
+			class="passage-grip"
+			data-passage-grip={edge}
+			hidden={!point.visible}
+			style:left={`${point.x}px`}
+			style:top={`${point.y}px`}
+			style:height={`${point.height}px`}
+		></span>
+	{/each}
+{/if}
 <VerseMenu
 	bind:this={verseMenu}
+	onClose={() => mouseSelection?.menuClosed()}
 	lists={data.lists}
 	signedIn={data.user !== null}
 	{marks}
@@ -3221,6 +3378,45 @@
 />
 
 <style>
+	:global(::highlight(akribos-passage)) {
+		background-color: color-mix(in srgb, var(--color-accent-500) 32%, var(--surface-raised));
+	}
+	.flow-reader.selecting :global(.flow-verse button.strong) {
+		--strong-background: transparent;
+		text-decoration-line: none;
+	}
+	:global(.passage-fallback) {
+		background-color: color-mix(in srgb, var(--color-accent-500) 32%, var(--surface-raised));
+	}
+	.passage-grip {
+		position: fixed;
+		z-index: 45;
+		width: 2px;
+		margin-left: -1px;
+		background: var(--color-accent-600);
+		cursor: ew-resize;
+		pointer-events: none;
+	}
+	.passage-grip::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 21px;
+		height: 21px;
+		background: var(--color-accent-600);
+		background-clip: content-box;
+		border: 4px solid transparent;
+		border-radius: 50%;
+		pointer-events: auto;
+	}
+	.passage-grip[data-passage-grip='start']::after {
+		top: -16px;
+	}
+	.passage-grip[data-passage-grip='end']::after {
+		bottom: -16px;
+	}
+
 	.reader-workspace-shell {
 		display: grid;
 		min-width: 0;

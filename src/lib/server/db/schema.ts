@@ -384,6 +384,72 @@ export const users = pgTable(
 	]
 );
 
+export const newsPosts = pgTable(
+	'news_posts',
+	{
+		id: uuid('id').primaryKey(),
+		title: text('title').notNull(),
+		body: text('body').notNull(),
+		releaseKey: text('release_key').unique(),
+		releaseRepo: text('release_repo', { enum: ['web', 'app'] }),
+		releaseTag: text('release_tag'),
+		withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+		publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+		mailQueuedAt: timestamp('mail_queued_at', { withTimezone: true })
+	},
+	(table) => [index('news_posts_published_idx').on(table.publishedAt, table.id)]
+);
+
+export const newsReads = pgTable(
+	'news_reads',
+	{
+		postId: uuid('post_id')
+			.notNull()
+			.references(() => newsPosts.id, { onDelete: 'cascade' }),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' })
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.postId] })]
+);
+
+export const newsletterSubscriptions = pgTable('newsletter_subscriptions', {
+	userId: uuid('user_id')
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	token: uuid('token').notNull().defaultRandom().unique(),
+	subscribedAt: timestamp('subscribed_at', { withTimezone: true }).notNull().defaultNow()
+});
+
+export const newsletterDeliveries = pgTable(
+	'newsletter_deliveries',
+	{
+		postId: uuid('post_id')
+			.notNull()
+			.references(() => newsPosts.id, { onDelete: 'cascade' }),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		subscriptionToken: uuid('subscription_token').notNull(),
+		status: text('status', {
+			enum: ['pending', 'sending', 'sent', 'skipped', 'failed', 'uncertain']
+		})
+			.notNull()
+			.default('pending'),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [
+		primaryKey({ columns: [table.postId, table.userId] }),
+		index('newsletter_deliveries_pending_idx')
+			.on(table.updatedAt)
+			.where(sql`${table.status} = 'pending'`),
+		check(
+			'newsletter_deliveries_status_check',
+			sql`${table.status} in ('pending', 'sending', 'sent', 'skipped', 'failed', 'uncertain')`
+		)
+	]
+);
+
 /** Explicit preview access; public visibility and import readiness remain independent. */
 export const resourceUserGrants = pgTable(
 	'resource_user_grants',
@@ -1268,9 +1334,9 @@ export type HighlightStyle = typeof highlightStyles.$inferSelect;
  * storing the two endpoints rather than one row per verse is what keeps a section a single thing to
  * recolour, remove and list.
  *
- * A verse may take part in several sections at once (possibly different translations or colours), so
- * only the exact same span replaces its own colour; two overlapping-but-different spans are
- * independent rows and simply paint over one another where they overlap.
+ * The repository splits overlapping sections and merges adjacent runs of the same style under a
+ * user lock. When local runs replace a shared row for one translation, verseHighlightExclusions
+ * keeps it hidden there even when the last local run is erased.
  *
  * `endVerse` is therefore only ever greater than `verse` for a translation-specific section. A
  * whole-verse section spanning several verses is written as one row per verse instead, so that the
@@ -1336,6 +1402,20 @@ export const verseHighlights = pgTable(
 );
 
 export type VerseHighlight = typeof verseHighlights.$inferSelect;
+
+/** Once edited word by word, a translation owns its remaining fragments, including empty gaps. */
+export const verseHighlightExclusions = pgTable(
+	'verse_highlight_exclusions',
+	{
+		highlightId: uuid('highlight_id')
+			.notNull()
+			.references(() => verseHighlights.id, { onDelete: 'cascade' }),
+		resourceId: text('resource_id')
+			.notNull()
+			.references(() => resources.id, { onDelete: 'cascade' })
+	},
+	(table) => [primaryKey({ columns: [table.highlightId, table.resourceId] })]
+);
 
 // --- operations -------------------------------------------------------------
 

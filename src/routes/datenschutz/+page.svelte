@@ -185,7 +185,11 @@
 			Für den Versand von Konto-E-Mails (z. B. mit Anmeldelink oder Code sowie zum Zurücksetzen
 			eines Passworts) wird der E-Mail-Dienstleister Brevo (Sendinblue SAS, Frankreich) eingesetzt,
 			der die dafür nötigen Daten (E-Mail-Adresse, Betreff und Inhalt der Nachricht) in unserem
-			Auftrag verarbeitet. Werbliche E-Mails werden nicht versendet.
+			Auftrag verarbeitet. Wenn du im angemeldeten Konto den Newsletter abonnierst, erhältst du über
+			denselben Dienst auch ausgewählte Neuigkeiten. Wir speichern den Anmeldezeitpunkt und den
+			Versandstatus pro Beitrag und Konto. Du kannst dein Abonnement unter „Neuigkeiten“ oder über
+			den Abmeldelink in jeder Newsletter-E-Mail beenden. Wenn du in Web oder App einen Beitrag als
+			gelesen markierst, speichern wir diese Auswahl für dein Konto.
 		</p>
 	</section>
 

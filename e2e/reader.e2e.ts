@@ -340,6 +340,31 @@ test('resource tabs use the dedicated tab title instead of the selection title',
 	await expect(secondTile.locator('.tab-title')).not.toContainText('Testübersetzung schlicht');
 });
 
+test('switching back reuses the rendered tab and exposes only the active verses', async ({
+	page
+}) => {
+	await page.goto(
+		'/Joh3?layout=single&tab=1.1:SEEDDE:A:Joh3&tab=1.2:SEEDPLAIN:A:Joh3&active=1.1&focus=1'
+	);
+	const tile = page.locator('.reader-tile').first();
+	const column = tile.locator('.flow-column');
+	const verse = tile.locator('[data-verse-key="43:3:16"]');
+	await expect(column).toHaveAttribute('data-resource-id', 'SEEDDE');
+	await expect(verse).toBeVisible();
+	const original = await verse.elementHandle();
+	await tile.getByRole('tab', { name: /^Schlicht/ }).click();
+	await expect(column).toHaveAttribute('data-resource-id', 'SEEDPLAIN');
+	await expect(verse).toHaveCount(1);
+	await expect(verse).toBeVisible();
+	expect(await original.evaluate((node) => node.isConnected)).toBe(false);
+
+	await tile.getByRole('tab', { name: /^Testübersetzung/ }).click();
+	await expect(column).toHaveAttribute('data-resource-id', 'SEEDDE');
+	await expect(verse).toHaveCount(1);
+	await expect(verse).toContainText('Denn also hat Gott die Welt geliebt');
+	expect(await verse.evaluate((node, previous) => node === previous, original)).toBe(true);
+});
+
 test('tabs keep independent references and restore them when activated', async ({ page }) => {
 	await page.goto('/Joh3');
 	await addResourceTab(page, 0, 'SEEDPLAIN');
@@ -499,6 +524,23 @@ test('the current verse has a gutter rail from its number line to its last text 
 				});
 		});
 	}
+});
+
+test('only the current location rail fades ten seconds after reaching a verse', async ({
+	page
+}) => {
+	await page.goto('/Joh3,16?layout=single&tab=1.1:SEEDDE:A:Joh3,16&active=1.1&focus=1');
+	const verse = page.locator('[data-verse-key="43:3:16"]');
+	const rail = page.locator('[data-current-verse-rail="43:3:16"]');
+	await expect(rail).toHaveCSS('opacity', '1');
+	await expect(rail).toHaveCSS('animation-delay', '10s');
+	// Advance this CSS animation to its end without slowing down the whole suite.
+	await rail.evaluate((element) => element.getAnimations()[0]!.finish());
+	await expect(rail).toHaveCSS('opacity', '0');
+	await verse.evaluate((element) => element.setAttribute('data-verse-marker', '#FFF1C6'));
+	await expect(page.locator('[data-marker-verse="43:3:16"]').first()).toBeVisible();
+	await expect(rail).toHaveCSS('opacity', '0');
+	await expect(verse).toHaveAttribute('aria-current', 'location');
 });
 
 test('the full Strong occurrence page is usable on a phone', async ({ page }) => {
@@ -1038,6 +1080,26 @@ test('the verse menu opens where the browser has no popover API', async ({ page 
 	await expect(menu).toHaveCount(0);
 });
 
+test('a linked commentary without the verse does not reload the same chapter in a loop', async ({
+	page
+}) => {
+	await useCommentaryColumn(page);
+	const requests: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (
+			url.pathname.startsWith('/api/reader/1/') &&
+			url.searchParams.get('resource') === 'SEEDCOMMENTARY'
+		)
+			requests.push(url.pathname);
+	});
+	await page.goto('/1Mo1');
+	const commentary = page.locator('.flow-column[data-resource-id="SEEDCOMMENTARY"]');
+	await expect(commentary.locator('[data-chapter-key="1:2"]')).toBeAttached();
+	// The initial response already contains chapter 1. Its missing comment cannot be fixed by a refetch.
+	expect(requests).not.toContain('/api/reader/1/1');
+});
+
 test('flowing text preloads the next chapter for endless scrolling', async ({ page }) => {
 	await page.goto('/Joh3');
 	await expect(page.locator('[data-chapter-key="43:4"]').first()).toBeAttached();
@@ -1228,7 +1290,11 @@ test('hovering a tagged word highlights every occurrence without opening a tab',
 	await expect(verse16Word).not.toHaveClass(/strong-hover/);
 	await expect(verse17Word).not.toHaveClass(/strong-hover/);
 
+	const otherWord = page.locator('#Joh3_16 button.strong[data-strong="G25"]').first();
+	await expect(otherWord).toHaveCSS('text-decoration-line', 'none');
 	await verse16Word.hover();
+	await expect(otherWord).toHaveCSS('text-decoration-line', 'underline');
+	await expect(verse17Word).toHaveCSS('text-decoration-line', 'none');
 	await expect(verse16Word).toHaveClass(/strong-hover/);
 	await expect(verse17Word).toHaveClass(/strong-hover/);
 

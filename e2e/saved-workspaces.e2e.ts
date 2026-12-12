@@ -47,7 +47,7 @@ async function createReaderAccount(withPasswordReset = false) {
 	} finally {
 		await client.end();
 	}
-	return { email, password, resetToken };
+	return { email, password, resetToken, userId };
 }
 
 async function loginReader(page: Page) {
@@ -471,6 +471,66 @@ async function openNamedWorkspace(page: Page, name: string, path: string) {
 	await expect(page).toHaveURL((url) => url.pathname === path && url.searchParams.has('layout'));
 	await expectActiveName(page, name);
 }
+
+test('reading plan jumps align the visible chapter and save the workspace', async ({ page }) => {
+	const { userId } = await loginReader(page);
+	// Four chapters over three days give day 1 chapter 1 and day 2 chapters 2–3.
+	await page.evaluate((owner) => {
+		const plan = {
+			id: 'genesis',
+			name: 'Am Anfang',
+			from: 0,
+			to: 3,
+			amount: 3,
+			unit: 'Tage',
+			weighted: false,
+			start: '2025-01-01',
+			done: [],
+			selected: 0
+		};
+		localStorage.setItem(
+			`akribos:leseplan-probe:1:${owner}`,
+			JSON.stringify({ plans: [plan], active: plan.id })
+		);
+	}, userId);
+	const workspace = await createNamedWorkspace(page, 'Leseplan', '1Mo1');
+	await openNamedWorkspace(page, 'Leseplan', '/1Mo1');
+	const row = page.getByTestId('reading-plan-row');
+	const read = row.getByRole('button', { name: 'Gelesen' });
+	const jump = row.getByRole('link', { name: 'Zum Abschnitt' });
+	const field = page.getByRole('searchbox', { name: /Bibelstelle oder Suche in/ });
+	const firstVisibleVerse = () =>
+		page.locator('.flow-column').evaluate((column) => {
+			const bounds = column.getBoundingClientRect();
+			return [...column.querySelectorAll<HTMLElement>('[data-verse-key]')].find((verse) => {
+				const box = verse.getBoundingClientRect();
+				return box.bottom > bounds.top + 12 && box.top < bounds.bottom;
+			})?.dataset.verseKey;
+		});
+	await expect(row).toContainText('Lesetag 1');
+	await expect.poll(firstVisibleVerse).toBe('1:1:1');
+	await read.click();
+	await expect(row).toContainText('Lesetag 2');
+	await expect(field).toHaveValue('1Mo 1');
+	await expect.poll(firstVisibleVerse).toBe('1:1:1');
+	const before = await workspaceSelection(page);
+	// A second click while navigation is pending must not submit another workspace mutation.
+	await jump.dblclick();
+	await expect(field).toHaveValue('1Mo 2');
+	await expect.poll(firstVisibleVerse).toBe('1:2:1');
+	await expect
+		.poll(async () => (await workspaceSelection(page)).activeSavedWorkspaceContentVersion)
+		.toBeGreaterThan(before.activeSavedWorkspaceContentVersion);
+	await expect(read).toHaveCSS('cursor', 'pointer');
+	await expect(row.getByText('Weiterlesen')).toHaveCount(0);
+	await expect(jump).toHaveCount(0);
+	await expect(page.getByRole('alert').filter({ hasText: /Arbeitsbereich/ })).toHaveCount(0);
+	await page.goto('/notes');
+	await page.getByRole('link', { name: 'Akribos – Startseite' }).click();
+	await expect(field).toHaveValue('1Mo 2');
+	await expect.poll(firstVisibleVerse).toBe('1:2:1');
+	expect((await workspaceSelection(page)).activeSavedWorkspaceId).toBe(workspace.id);
+});
 
 test('two devices keep their own active workspace through edits, logo navigation and a new login', async ({
 	page,
