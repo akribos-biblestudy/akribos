@@ -219,7 +219,7 @@ type Press = {
 	grip?: Grip;
 	drag: boolean;
 	held: boolean;
-	number: boolean;
+	number: HTMLElement | null;
 	strong: boolean;
 };
 
@@ -258,12 +258,15 @@ export function mousePassages(root: HTMLElement, ui: Callbacks) {
 		else view.pieces.forEach((word) => word.classList.add('passage-fallback'));
 		ui.paint(view.grips);
 	}
-	function show(focus = false) {
+	function show(trigger: HTMLElement | null, focus: boolean) {
 		if (!view) return;
+		// The first printed verse may have both a chapter and a verse link.
+		// Return focus to the actual trigger, not the first link in DOM order.
+		const anchor = trigger && active?.scope.contains(trigger) ? trigger : view.anchor;
 		// A prevented pointerdown leaves the previous note editor or search input
 		// focused. Give Ctrl+C to the selected passage when the gesture completes.
-		if (!focus) view.anchor.focus({ preventScroll: true });
-		ui.show(view.anchor, view.passage, view.bounds, focus);
+		if (!focus) anchor.focus({ preventScroll: true });
+		ui.show(anchor, view.passage, view.bounds, focus);
 	}
 	function extend(hit: Hit) {
 		if (!view || !active || view.passage.excerpt || active.scope !== hit.scope) return clear();
@@ -290,7 +293,7 @@ export function mousePassages(root: HTMLElement, ui: Callbacks) {
 		if (!(target instanceof Element)) return;
 		const grip = target.closest<HTMLElement>('[data-passage-grip]')?.dataset.passageGrip;
 		if (!grip && !root.contains(target)) return;
-		const number = target.closest(numberSelector);
+		const number = target.closest<HTMLElement>(numberSelector);
 		const origin = grip
 			? atWord(view?.pieces[0] ?? null)
 			: number
@@ -308,7 +311,7 @@ export function mousePassages(root: HTMLElement, ui: Callbacks) {
 			grip: grip ? view?.grips[grip === 'start' ? 'start' : 'end'] : undefined,
 			drag: !!grip,
 			held: false,
-			number: !!number,
+			number,
 			strong: !!target.closest('button.strong')
 		};
 		press = start;
@@ -369,7 +372,7 @@ export function mousePassages(root: HTMLElement, ui: Callbacks) {
 			else return;
 		}
 		suppressClick = true;
-		show(current.number && !current.drag && !current.held);
+		show(current.number, !!current.number && !current.drag && !current.held);
 	}
 
 	window.addEventListener('pointerdown', down, options);

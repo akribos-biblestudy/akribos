@@ -129,7 +129,10 @@
 			(active instanceof HTMLElement && active.isContentEditable)
 		)
 			return;
-		const selected = mouseSelection?.passage;
+		const nativeSelection = window.getSelection();
+		// A fresh keyboard or touch selection takes precedence even while the last verse menu is closing.
+		const selected =
+			nativeSelection && !nativeSelection.isCollapsed ? null : mouseSelection?.passage;
 		const verses = selected
 			? [
 					{
@@ -138,7 +141,7 @@
 						source: data.columns[selected.column]?.resource.abbrev ?? ''
 					}
 				]
-			: selectedBibleVerses(window.getSelection());
+			: selectedBibleVerses(nativeSelection);
 		if (!verses) return;
 		event.clipboardData.setData(
 			'text/plain',
