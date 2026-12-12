@@ -347,30 +347,6 @@
 					</nav>
 				</div>
 			</div>
-			{#if data.pagination.pageCount > 1}
-				<nav
-					aria-label={t('documents.pagination.label')}
-					class="mt-3 flex items-center justify-between gap-3 text-sm"
-				>
-					{#if data.pagination.page > 1}
-						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page - 1) })}
-							>{t('documents.pagination.previous')}</a
-						>
-					{:else}<span></span>{/if}
-					<span aria-current="page"
-						>{t('documents.pagination.page', {
-							page: data.pagination.page,
-							total: data.pagination.pageCount
-						})}</span
-					>
-					{#if data.pagination.page < data.pagination.pageCount}
-						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page + 1) })}
-							>{t('documents.pagination.next')}</a
-						>
-					{:else}<span></span>{/if}
-				</nav>
-			{/if}
-
 			{#if data.documents.length === 0}
 				<div
 					class="mt-3 rounded-2xl border border-dashed border-stone-300 bg-[color:var(--surface)] px-6 py-16 text-center dark:border-stone-700"
@@ -470,6 +446,29 @@
 						</li>
 					{/each}
 				</ul>
+			{/if}
+			{#if data.pagination.pageCount > 1}
+				<nav
+					aria-label={t('documents.pagination.label')}
+					class="mt-3 flex items-center justify-between gap-3 text-sm"
+				>
+					{#if data.pagination.page > 1}
+						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page - 1) })}
+							>{t('documents.pagination.previous')}</a
+						>
+					{:else}<span></span>{/if}
+					<span aria-current="page"
+						>{t('documents.pagination.page', {
+							page: data.pagination.page,
+							total: data.pagination.pageCount
+						})}</span
+					>
+					{#if data.pagination.page < data.pagination.pageCount}
+						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page + 1) })}
+							>{t('documents.pagination.next')}</a
+						>
+					{:else}<span></span>{/if}
+				</nav>
 			{/if}
 		</section>
 	</div>

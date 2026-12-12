@@ -274,10 +274,15 @@ test('note pagination limits cards and preserves filters while tag search reveal
 	await search.fill('');
 	await expect(page.getByRole('link', { name: /^Untergruppe / })).toHaveCount(0);
 	await page.goto('/notes?q=Paginationtext&tag=Sammlung&passage=Joh3,16');
+	const pageNavigation = page.getByRole('navigation', { name: 'Notizseiten' });
+	await expect(page.locator('.document-results + nav')).toHaveCount(1);
+	await pageNavigation.scrollIntoViewIfNeeded();
+	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 	await page
 		.getByRole('navigation', { name: 'Notizseiten' })
 		.getByRole('link', { name: 'Weiter' })
 		.click();
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 	await expect(page.getByText('Seite 2 von 2', { exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: /^Seitennotiz / })).toHaveCount(1);
 	expect(new URL(page.url()).searchParams.get('tag')).toBe('Sammlung');
