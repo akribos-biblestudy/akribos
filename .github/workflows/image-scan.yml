@@ -1,0 +1,62 @@
+name: Scan Akribos web image
+
+on:
+  workflow_call:
+    inputs:
+      digest:
+        required: true
+        type: string
+      channel:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: 'Existing Akribos image digest (sha256:…)'
+        required: true
+        type: string
+      channel:
+        required: true
+        type: choice
+        options: [dev, live]
+
+permissions:
+  contents: read
+  packages: read
+  security-events: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Pull the published image by digest on the GitHub runner
+        env:
+          DIGEST: ${{ inputs.digest }}
+          CHANNEL: ${{ inputs.channel }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$CHANNEL" == live || "$CHANNEL" == dev ]]
+          image="ghcr.io/akribos-biblestudy/akribos@$DIGEST"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker pull "$image"
+          docker tag "$image" akribos:scan
+          echo "Scanning $CHANNEL at $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Scan packages with Grype
+        id: grype
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: docker:akribos:scan
+          output-format: sarif
+          # Keep the existing reporting policy. Scanner or upload errors still stop deployment.
+          fail-build: false
+      - name: Send findings to GitHub code scanning
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          sarif_file: ${{ steps.grype.outputs.sarif }}
+          category: akribos-web-${{ inputs.channel }}

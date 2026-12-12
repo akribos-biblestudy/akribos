@@ -470,6 +470,13 @@ status, channel, tag and commit after CI passes. Only published releases trigger
 Configure each webhook for the corresponding web resource. A missing webhook skips the call.
 A manual workflow run on `codex/dev-release` publishes only `dev-<SHA>` without deploying.
 
+Run the web image scan on GitHub, with **Scan this app** disabled only for the two web resources
+in Coolify. A local scan exports the image and competes with the running services for memory and I/O.
+After publishing, the workflow pulls the exact GHCR digest on an Ubuntu runner. Grype reports to
+GitHub Code Scanning with separate Live and Dev categories. Findings are advisory as before. Failure
+to scan or upload prevents the webhook. To recheck an existing image, manually run **Scan Akribos
+web image** with the digest and channel. This does not deploy. Keep database scans independent.
+
 Before either configured deployment webhook, CI requires three HTTP 204 responses from
 `/healthz/deploy` on that environment, ten seconds apart. Each checks for at least 1 GiB
 of available host RAM and 512 MiB of free swap, Linux PSI full stalls below 3% for memory

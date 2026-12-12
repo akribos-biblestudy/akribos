@@ -198,6 +198,7 @@ jobs:
       packages: write
     outputs:
       channel: ${{ steps.release.outputs.channel }}
+      digest: ${{ steps.live_image.outputs.digest || steps.dev_image.outputs.digest }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -247,6 +248,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build a separate test image without updating any production tag
+        id: dev_image
         if: >-
           steps.release.outputs.channel == 'dev' ||
           (github.ref == 'refs/heads/codex/dev-release' && github.event_name == 'workflow_dispatch')
@@ -264,6 +266,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: docker/build-push-action@v6
+        id: live_image
         if: >-
           steps.release.outputs.channel != 'dev' &&
           (github.ref != 'refs/heads/codex/dev-release' || github.event_name != 'workflow_dispatch')
@@ -289,11 +292,28 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  deploy:
-    name: Deploy production release to Coolify
+  scan:
+    name: Scan published web image
     needs: [image]
     if: >-
-      ${{ !cancelled() && needs.image.result == 'success' &&
+      ${{ !cancelled() && needs.image.result == 'success' && (
+        needs.image.outputs.channel != '' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/dev-release')
+      ) }}
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    uses: ./.github/workflows/image-scan.yml
+    with:
+      digest: ${{ needs.image.outputs.digest }}
+      channel: ${{ needs.image.outputs.channel || 'dev' }}
+
+  deploy:
+    name: Deploy production release to Coolify
+    needs: [image, scan]
+    if: >-
+      ${{ !cancelled() && needs.image.result == 'success' && needs.scan.result == 'success' &&
         needs.image.outputs.channel == 'live' && vars.AKRIBOS_LIVE_DEPLOY_HOLD != '1' }}
     runs-on: ubuntu-latest
     # Set COOLIFY_WEBHOOK (the resource's deploy webhook URL) and COOLIFY_TOKEN as repository
@@ -324,9 +344,9 @@ jobs:
 
   deploy_dev:
     name: Deploy prerelease to Coolify
-    needs: [image]
+    needs: [image, scan]
     if: >-
-      ${{ !cancelled() && needs.image.result == 'success' &&
+      ${{ !cancelled() && needs.image.result == 'success' && needs.scan.result == 'success' &&
         needs.image.outputs.channel == 'dev' }}
     runs-on: ubuntu-latest
     env:

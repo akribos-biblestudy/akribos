@@ -23,6 +23,12 @@ Bei einer Migration vor Veröffentlichung setzen, geprüftes Image manuell umsch
 Variable nach erfolgreicher Kontrolle wieder entfernen. Der manuelle CI-Lauf auf
 `codex/dev-release` veröffentlicht nur `dev-<Commit-SHA>` ohne Deployment.
 
+Beide veröffentlichten Web-Images prüft Grype auf einem GitHub-Runner anhand des Build-Digests.
+`image-scan.yml` meldet Befunde an GitHub Code Scanning. Scan- oder Uploadfehler verhindern den
+Webhook. Die lokalen Coolify-Scans beider Webdienste bleiben aus, weil der Image-Export und die
+Analyse auf dem geteilten Host zu hoher Speicher- und Datenträgerlast führten. Der manuelle
+Digest-Scan ändert weder Tags noch laufende Container.
+
 Vor jedem konfigurierten Webhook müssen drei Anfragen an `/healthz/deploy` im Abstand von
 zehn Sekunden HTTP 204 liefern. Bei Speicherdruck, I/O-Stau, fehlenden Messwerten, Import- oder
 Backup-Aufträgen bleibt der Dienst in Betrieb und der Deploy schlägt vor dem POST fehl.
