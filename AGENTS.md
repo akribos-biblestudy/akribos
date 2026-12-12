@@ -461,6 +461,10 @@ unverändert. Ohne JavaScript bleibt die bisherige Session-Auswahl als Rückfall
 Der kontogebundene HttpOnly-Cookie ist nur ein geprüfter Hinweis nach erneuter Anmeldung. Ein
 Request-Resolver hält Layout, Header, Reader und Root auf derselben tab-lokalen Auswahl; das Menü
 berechnet `isActive` daraus. Fremde URL-Ansichten initialisieren weiterhin keinen benannten Stand.
+Layout und Reader laden parallel. Das Layout schreibt seine Kompatibilitätscookies sofort nach
+dem gemeinsamen Workspace-Abruf und vor dem Warten auf zusätzliche Daten wie die Webversion.
+Sonst kann ein verzögerter Layout-Load die neue Gast-Lesestelle eines Reader-Redirects überschreiben
+und nachfolgende Tab-Änderungen als fremde Ansicht behandeln.
 
 Automatische Scroll-, Such- und Filteränderungen speichern die lokale Arbeitskopie und veröffentlichen
 nur dort veränderte Felder im benannten Stand, sofern die Ressourcenanordnung noch übereinstimmt.

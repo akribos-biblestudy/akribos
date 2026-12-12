@@ -20,7 +20,7 @@ import type { ReadableResource } from '$lib/server/repositories/resources';
 /**
  * Data every page needs: the available translations and the reader's column selection.
  *
- * Resources are cached in the process, so this costs no query on most requests.
+ * The layout and the Reader page share one workspace lookup and run concurrently.
  */
 export async function load({ cookies, locals, url }) {
 	// The embedded editor has no Reader. In particular, do not resolve a saved
@@ -52,14 +52,8 @@ export async function load({ cookies, locals, url }) {
 	if (cookies.get('analytics-consent') !== undefined)
 		cookies.delete('analytics-consent', { path: '/' });
 	const db = getDb();
-	const [bibles, unreadNews, webTag] = await Promise.all([
-		listBibles(db, locals.user?.id),
-		locals.user ? newestUnread(db, locals.user.id) : null,
-		latestWebReleaseTag(db)
-	]);
-	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
-		? locals.user!.defaultBibleId
-		: null;
+	// Write compatibility cookies as soon as the shared workspace resolves. Waiting for
+	// release metadata first could overwrite a newer Reader redirect with the previous state.
 	const context = await resolveReaderWorkspaceContext({ cookies, locals });
 	const {
 		resources: readerResources,
@@ -74,10 +68,17 @@ export async function load({ cookies, locals, url }) {
 	const theme = readTheme(cookies, locals.user?.theme);
 	if (theme) writeTheme(cookies, theme);
 
-	const savedWorkspaces =
+	const [bibles, unreadNews, webTag, savedWorkspaces] = await Promise.all([
+		listBibles(db, locals.user?.id),
+		locals.user ? newestUnread(db, locals.user.id) : null,
+		latestWebReleaseTag(db),
 		locals.user && !locals.localReader
-			? await listSavedReaderWorkspaces(db, locals.user.id, locals.sessionId!, context.selection)
-			: [];
+			? listSavedReaderWorkspaces(db, locals.user.id, locals.sessionId!, context.selection)
+			: []
+	]);
+	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
+		? locals.user!.defaultBibleId
+		: null;
 	return {
 		appEditor: false,
 		siteVersion: webTag ?? packageVersion,
