@@ -7,16 +7,33 @@ werden. Ausführlichere Hintergrundtexte liegen in `docs/architecture.md`, `docs
 
 ## Deployments und Wartungsseite
 
-Coolify Compose bietet keine Rolling Updates; die Einzelheiten zu Migrations-/Mehrprozessrisiken,
-Edge-Asset, Health-Probe und Rollback stehen in `docs/operations.md` unter Deploying.
+Die Produktion besteht aus dem einzelnen Webdienst in `compose.yaml` (2 CPUs, 2 GiB RAM,
+2560 MiB inklusive Swap) und einer eigenständigen PostgreSQL-17-Ressource. `AKRIBOS_DB_HOST`
+muss über das private Coolify-Netz erreichbar sein. Port 5432 bleibt intern. Bei der Trennung
+Passwort, Session- und Backup-Schlüssel sowie die tatsächlichen Volumes `uploads` und `backups`
+erhalten. Ein Web-Deploy darf PostgreSQL weder neu starten noch dessen Datenvolume verwalten.
+Compose bietet keine Rolling Updates. Pro Datenbank darf nur eine App laufen. Ablauf, Prüfungen,
+Wartungsseite und Rückfall stehen in `docs/operations.md` unter Deploying.
 
-Die isolierte Web-Vorabversion wird nur per manuellem CI-Lauf auf `codex/dev-release` gebaut.
-Nach den regulären Prüfungen erhält das Docker-Ziel `dev` ausschließlich den Tag `dev-<Commit-SHA>`.
-Es erhält weder `latest` noch den Live-Webhook. Die Testdatenbank `akribos_dev` ist getrennt von Live.
+Coolifys Auto-Deploy bei Push bleibt deaktiviert. Erst ein veröffentlichtes GitHub-Pre-Release
+(`published`) aktualisiert `dev` und ruft den Dev-Webhook auf. Ein stabiles Release (`released`,
+auch bei Hochstufung) erfordert einen Commit auf `main` und aktualisiert `latest`. Die
+Actions-Repositoryvariable `AKRIBOS_LIVE_DEPLOY_HOLD=1` unterdrückt nur den Live-Webhook.
+Bei einer Migration vor Veröffentlichung setzen, geprüftes Image manuell umschalten und die
+Variable nach erfolgreicher Kontrolle wieder entfernen. Der manuelle CI-Lauf auf
+`codex/dev-release` veröffentlicht nur `dev-<Commit-SHA>` ohne Deployment.
+
+Vor jedem konfigurierten Webhook müssen drei Anfragen an `/healthz/deploy` im Abstand von
+zehn Sekunden HTTP 204 liefern. Bei Speicherdruck, I/O-Stau, fehlenden Messwerten, Import- oder
+Backup-Aufträgen bleibt der Dienst in Betrieb und der Deploy schlägt vor dem POST fehl.
+Der gesonderte Healthcheck `/healthz` bleibt davon unabhängig.
+
+Die Testdatenbank `akribos_dev` ist getrennt von Live.
 Das Dev-Image prüft vor der Migration den Datenbanknamen und `ORIGIN=https://dev.akribos.de`.
 Nur die Testinstanz darf beim ersten Start die mitgelieferten Testwerke einspielen. Sie verwendet
 eigene Secrets und Volumes, keine Produktionsdaten, keinen externen Mailversand und keine
-geplanten Sicherungen. Auf Dev deaktivieren wir die Suchmaschinenindexierung und beenden nach
+geplanten Sicherungen. Bei dieser Dev-Origin startet der Backup-Scheduler auch bei aktivem
+Zeitplan in der Datenbank nicht. Auf Dev deaktivieren wir die Suchmaschinenindexierung und beenden nach
 dem HTTP-Shutdown die Timer und den Datenbankpool. Auch veröffentlichte GitHub-Vorabversionen
 sind hier sichtbar. Maßgeblich ist die feste Server-Konfiguration, nie ein Request-Header.
 Keine parallelen Versionswechsel mit aktiven Importen, Sicherungen oder Migrationen.
@@ -26,8 +43,8 @@ Keine parallelen Versionswechsel mit aktiven Importen, Sicherungen oder Migratio
 Akribos ist eine SvelteKit-5-Anwendung (Runes) mit TypeScript, PostgreSQL/Drizzle und einem Node-Adapter.
 Paketmanager ist `pnpm` (Node >= 24).
 
-Das Produktionsimage wird nach erfolgreichen CI-Tests von GitHub Actions nach
-`ghcr.io/akribos-biblestudy/akribos` veröffentlicht. Ein Push auf `main` überspringt die Tests nur,
+Bei einem stabilen Release veröffentlicht GitHub Actions das geprüfte Produktionsimage unter
+`ghcr.io/akribos-biblestudy/akribos`. Ein Push auf `main` überspringt die Tests nur,
 wenn ein erfolgreicher PR-Lauf denselben Git-Baum geprüft und dokumentiert hat. Fehlt der Nachweis,
 prüft der Push-Lauf den Stand selbst. `compose.yaml` darf für den App-Service kein
 `build:` enthalten: Coolify zieht ausschließlich das vorgebaute Image und löst den Deploy erst über
@@ -43,8 +60,8 @@ ein `GET` wird von der Produktionsinstanz mit HTTP 405 abgewiesen.
 Vor dem Abschluss `pnpm check` und gezielte, für den Change relevante Tests ausführen. Der Release-Ablauf
 vermeidet vollständige lokale Unit- und E2E-Testläufe; die umfassende Prüfung übernimmt die bestehende CI.
 Vor Push/PR die geänderten Dateien gezielt linten und relevante Regressionen prüfen. Erst nach grüner CI
-mergen und das anschließende Deployment mit Healthcheck sowie einer konkreten Live-Funktionsprüfung
-bestätigen. Keine Migration manuell erfinden, wenn eine Schemaänderung mit Drizzle generiert werden kann.
+mergen und nach einem Release das Deployment mit Healthcheck sowie einer konkreten Funktionsprüfung
+auf der jeweiligen Instanz bestätigen. Keine Migration manuell erfinden, wenn eine Schemaänderung mit Drizzle generiert werden kann.
 Bestehende, fremde Änderungen im Worktree nicht überschreiben.
 
 ## Verzeichnis- und Schichtenmodell

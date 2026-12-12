@@ -5,10 +5,14 @@ on:
     branches: [main, 'rewrite/**']
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published, released]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Serialize tag publication through the Coolify POST. The extra 'published'
+  # event for a stable release must not displace a queued release.
+  group: ci-${{ github.event_name == 'release' && (github.event.action == 'released' || github.event.release.prerelease) && 'releases' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 permissions:
   contents: read
@@ -68,7 +72,15 @@ jobs:
   check:
     name: Lint, types and unit tests
     needs: previous_ci
-    if: ${{ !cancelled() && needs.previous_ci.outputs.reuse != 'true' }}
+    # 'published' includes prereleases from drafts. 'released' covers both
+    # direct stable releases and promotions, without running stable CI twice.
+    if: &run-tests >-
+      ${{ !cancelled() && needs.previous_ci.outputs.reuse != 'true' && (
+        github.event_name != 'release' || (!github.event.release.draft && (
+          (github.event.action == 'published' && github.event.release.prerelease) ||
+          (github.event.action == 'released' && !github.event.release.prerelease)
+        ))
+      ) }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -116,7 +128,7 @@ jobs:
   e2e:
     name: End-to-end tests
     needs: previous_ci
-    if: ${{ !cancelled() && needs.previous_ci.outputs.reuse != 'true' }}
+    if: *run-tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -181,8 +193,39 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      channel: ${{ steps.release.outputs.channel }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: ${{ github.event_name == 'release' && '0' || '1' }}
+          persist-credentials: false
+      - name: Verify the release still matches the tested tag and channel
+        id: release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        shell: bash
+        run: |
+          # Reject deleted, withdrawn, retagged or promoted releases on a stale run.
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" |
+            jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
+              .draft == false and .published_at != null and
+              ("refs/tags/" + .tag_name) == env.GITHUB_REF and
+              .prerelease == $event[0].release.prerelease
+            ' >/dev/null
+          test "$(git rev-parse --verify "${GITHUB_REF}^{commit}")" = "$GITHUB_SHA"
+          if jq -e '.action == "published" and .release.prerelease == true' "$GITHUB_EVENT_PATH" >/dev/null; then
+            echo 'channel=dev' >> "$GITHUB_OUTPUT"
+          else
+            jq -e '.action == "released" and .release.prerelease == false' "$GITHUB_EVENT_PATH" >/dev/null
+            git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {
+              echo '::error::Production releases must point to a commit on main.'
+              exit 1
+            }
+            echo 'channel=live' >> "$GITHUB_OUTPUT"
+          fi
       - name: Record the tree checked out for the pull request
         id: tested_tree
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
@@ -193,7 +236,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
         if: >-
-          (github.ref == 'refs/heads/main' && github.event_name == 'push') ||
+          steps.release.outputs.channel != '' ||
           (github.ref == 'refs/heads/codex/dev-release' && github.event_name == 'workflow_dispatch')
         uses: docker/login-action@v3
         with:
@@ -201,29 +244,37 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build a separate test image without updating any production tag
-        if: github.ref == 'refs/heads/codex/dev-release' && github.event_name == 'workflow_dispatch'
+        if: >-
+          steps.release.outputs.channel == 'dev' ||
+          (github.ref == 'refs/heads/codex/dev-release' && github.event_name == 'workflow_dispatch')
         uses: docker/build-push-action@v6
         with:
           context: .
           target: dev
           push: true
-          tags: ghcr.io/akribos-biblestudy/akribos:dev-${{ github.sha }}
+          tags: |
+            ghcr.io/akribos-biblestudy/akribos:dev-${{ github.sha }}
+            ${{ steps.release.outputs.channel == 'dev' && 'ghcr.io/akribos-biblestudy/akribos:dev' || '' }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: docker/build-push-action@v6
-        if: github.ref != 'refs/heads/codex/dev-release' || github.event_name != 'workflow_dispatch'
+        if: >-
+          steps.release.outputs.channel != 'dev' &&
+          (github.ref != 'refs/heads/codex/dev-release' || github.event_name != 'workflow_dispatch')
         with:
           context: .
-          # Pull requests and rewrite branches verify that the image builds. Only a successful push
-          # to main publishes deployable tags.
-          push: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+          target: runtime
+          # Pushes and pull requests only verify the build.
+          push: ${{ steps.release.outputs.channel == 'live' }}
           tags: |
             ghcr.io/akribos-biblestudy/akribos:latest
             ghcr.io/akribos-biblestudy/akribos:${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Publish the tested source tree ID
@@ -236,21 +287,47 @@ jobs:
           retention-days: 30
 
   deploy:
-    name: Deploy to Coolify
+    name: Deploy production release to Coolify
     needs: [image]
     if: >-
       ${{ !cancelled() && needs.image.result == 'success' &&
-        github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+        needs.image.outputs.channel == 'live' && vars.AKRIBOS_LIVE_DEPLOY_HOLD != '1' }}
     runs-on: ubuntu-latest
     # Set COOLIFY_WEBHOOK (the resource's deploy webhook URL) and COOLIFY_TOKEN as repository
     # secrets to enable deployment. Without them the step is skipped instead of failing.
     env:
+      ORIGIN: https://akribos.de
       COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-    steps:
+    steps: &coolify-post
+      - name: Check host headroom and background jobs before touching Coolify
+        if: env.COOLIFY_WEBHOOK != ''
+        run: |
+          for sample in 1 2 3; do
+            if [[ "$sample" != 1 ]]; then sleep 10; fi
+            code=$(curl --silent --show-error --max-time 5 --output /dev/null --write-out '%{http_code}' "$ORIGIN/healthz/deploy")
+            if [[ "$code" != 204 ]]; then
+              echo "::error::Deployment paused (HTTP $code). Check host pressure and pending jobs before retrying."
+              exit 1
+            fi
+          done
       - name: Trigger deployment
         if: env.COOLIFY_WEBHOOK != ''
         run: |
-          curl --fail --silent --show-error \
+          test -n "$COOLIFY_TOKEN"
+          curl --fail --silent --show-error --max-time 30 --output /dev/null \
             --request POST "$COOLIFY_WEBHOOK" \
             --header "Authorization: Bearer $COOLIFY_TOKEN"
+
+  deploy_dev:
+    name: Deploy prerelease to Coolify
+    needs: [image]
+    if: >-
+      ${{ !cancelled() && needs.image.result == 'success' &&
+        needs.image.outputs.channel == 'dev' }}
+    runs-on: ubuntu-latest
+    env:
+      ORIGIN: https://dev.akribos.de
+      COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_DEV_WEBHOOK }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_DEV_TOKEN }}
+    steps: *coolify-post

@@ -9,13 +9,13 @@ services:
     image: ghcr.io/akribos-biblestudy/akribos:latest
     pull_policy: always
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
+    cpus: 2.0
+    mem_limit: 2g
+    memswap_limit: 2560m
     environment:
       # Coolify substitutes the domain assigned to this service.
       ORIGIN: ${SERVICE_URL_APP:-http://localhost:3000}
-      DATABASE_URL: postgres://strongs:${SERVICE_PASSWORD_POSTGRES:?}@db:5432/strongs
+      DATABASE_URL: postgres://strongs:${SERVICE_PASSWORD_POSTGRES:?}@${AKRIBOS_DB_HOST:?}:5432/strongs
       SESSION_SECRET: ${SERVICE_BASE64_64_SESSION:?}
       # Trust the reverse proxy in front of us when reconstructing scheme, host and client address.
       PROTOCOL_HEADER: x-forwarded-proto
@@ -49,29 +49,11 @@ services:
           '-e',
           "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
         ]
-      interval: 30s
+      interval: 10s
       timeout: 5s
       retries: 3
       start_period: 30s
 
-  db:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: strongs
-      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES:?}
-      POSTGRES_DB: strongs
-      POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C.UTF-8'
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U strongs -d strongs']
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-
 volumes:
-  pgdata:
   uploads:
   backups:
