@@ -177,10 +177,15 @@ The requested password/code step intentionally reveals which sign-in method an a
 
 ## News and newsletters
 
-For a release with a reader-visible change, add its German title, plain-text description and a fresh,
-stable UUID to `publishBundledNews` before building. The server inserts each release once. To publish
-a separate announcement, open **Verwaltung → Neuigkeiten**, enter the title and body, and choose
-**In Web und App veröffentlichen**. Both appear for signed-in accounts across Web and App.
+Publish German release notes in a stable GitHub release of `akribos-biblestudy/akribos` or
+`akribos-biblestudy/akribos-app`. The worker fetches public releases on startup and every
+30 minutes. Drafts, pre-releases and tags without a release are excluded. A failed fetch
+keeps that repository's previous history. The browser version link uses the latest web tag
+and falls back to the package version. Set `AKRIBOS_DISABLE_RELEASE_SYNC=1` for isolated tests.
+
+For an announcement, open **Verwaltung → Neuigkeiten** and enter its title and text.
+Check the desktop, mobile and plain-text previews. The unsubscribe link uses a placeholder
+until delivery. Choose **In Web und App veröffentlichen** to show the post to signed-in accounts.
 
 The published entry shows its content and the number of subscribed active accounts with verified
 addresses. Select the confirmation and **Versand starten** to queue this entry once. Refresh the

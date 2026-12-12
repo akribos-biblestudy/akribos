@@ -341,10 +341,13 @@ Diese eigenen Endpunkte sind opt-in und verändern die Version-1-Antworten nicht
 Bootstrap und Layout liefern `unreadNews` mit `id` und `title` des neuesten ungelesenen
 Beitrags oder `null`. Der Navigationseintrag `news` steht angemeldeten Konten zur Verfügung.
 Die App-Seite `/news` liefert `entries` in absteigender Veröffentlichungsreihenfolge
-(`id`, `title`, `body` als Klartext, `publishedAt` als ISO-Zeit, `read`), `newsletterSubscribed`
+(`id`, `title`, `body` als Text, `publishedAt` als ISO-Zeit, `read`, `releaseRepo`, `releaseTag`), `newsletterSubscribed`
 sowie `pageNumber` und `pageCount`. `?page=N` öffnet eine Seite mit bis zu 20 Beiträgen,
 `?entry=UUID` die Archivseite für den angegebenen Beitrag. Die Aktion `read` erwartet
 `id`; `subscription` erwartet `subscribed` mit dem String `true` oder `false`.
 Beide bestätigen Erfolg mit `{ ok: true }`. Web und App teilen den Lesestatus und das
 Abonnement des Kontos. Den öffentlichen Abmeldelink `/newsletter/unsubscribe?token=…`
 öffnet der Browser. Die Administration ist ausschließlich im Web verfügbar.
+GitHub-Einträge enthalten den Quelltext der Release-Notes und die Quelle `web` oder `app`.
+Für redaktionelle Hinweise sind beide Release-Felder `null`. Der öffentliche Lesezugriff
+auf Release-Notes gilt nur für den Browser.

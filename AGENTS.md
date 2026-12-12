@@ -340,10 +340,13 @@ kein Apple-Team/App-ID-Präfix feststeht, keinen erfundenen AASA-Eintrag veröff
 
 ## Neuigkeiten und Newsletter
 
-Angemeldete Konten sehen unter `/news` Beiträge in Web und App. Ein explizites Markieren als
-gelesen gilt für beide Clients. Releasehinweise mit stabiler UUID werden beim Serverstart
-idempotent aus `src/lib/server/news/posts.ts` veröffentlicht. Neue Einträge benötigen eine neue
-UUID. Die Administration veröffentlicht weitere Beiträge im Klartext unter `/admin/news`.
+Die Änderungshistorie unter `/news` zeigt Gästen im Browser veröffentlichte GitHub-Releases.
+Das Konto ergänzt redaktionelle Hinweise und teilt den expliziten Lesestatus zwischen Web und App.
+Beim Abgleich in `src/lib/server/news/releases.ts` bleibt die Identität je Repository und
+GitHub-Release-ID erhalten. Auch beim Rückzug bleiben Lesebestätigungen bestehen.
+Nur manuelle Beiträge aus `/admin/news` dürfen in den Versand. Die Vorschau und der Versand
+verwenden `src/lib/mail/newsletter.ts`. Die Aktion `?/preview` speichert nichts und nur
+die Zustellung erhält den persönlichen Abmeldetoken.
 Veröffentlichen löst keine E-Mail aus. Eine gesonderte Versandaktion stellt je Beitrag einmalig
 aktive, bestätigte Abonnenten in eine dauerhafte Warteschlange. Bestehende und neue Konten
 beginnen ohne Newsletter. Ein Abmeldelink betrifft genau ein Abonnement und wird erst per POST
