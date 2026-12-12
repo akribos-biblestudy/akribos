@@ -1,5 +1,5 @@
-import { registerWithPassword } from './lib/auth.ts';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { testUserSession } from './lib/admin-session.ts';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { createDb } from '../src/lib/server/db/client.ts';
 import { highlightStyles, users, verseHighlights } from '../src/lib/server/db/schema.ts';
@@ -14,26 +14,34 @@ import { testDatabaseUrl } from '../scripts/lib/test-database.ts';
  * highlights written while a selection UI existed are still displayed, which the tests below cover by
  * inserting them directly.
  *
- * Each test registers its own account, the same way `account.e2e.ts` does, so concurrent tests never
- * race over the same user's highlight rows.
+ * Each signed-in reader gets a fresh account without spending the shared email-login quota.
  */
 
-function uniqueEmail(): string {
-	return `e2e-hl-${Math.random().toString(36).slice(2, 10)}@example.com`;
-}
-
-const PASSWORD = 'ein-sicheres-passwort';
 const JOHN_16 = '43:3:16';
 const JOHN_17 = '43:3:17';
 
-async function register(page: Page, email: string): Promise<void> {
-	await registerWithPassword(page, email, PASSWORD, 'E2E');
-
-	// The product tour auto-opens the first time a fresh account visits the reader and sits on top of
-	// the verse text and verse numbers these tests use. Marking it done is the same request the tour
-	// makes when it is closed.
-	await page.evaluate(() => fetch('/api/tour', { method: 'POST' }));
-}
+const test = base.extend<{ reader: { page: Page; userId: string } }>({
+	reader: async ({ page, context }, use) => {
+		const { client, db } = createDb(databaseUrl(), { max: 1 });
+		const email = `e2e-hl-${crypto.randomUUID()}@example.com`;
+		try {
+			const [account] = await db
+				.insert(users)
+				.values({
+					email,
+					displayName: 'E2E',
+					emailVerifiedAt: new Date(),
+					tourCompletedAt: new Date()
+				})
+				.returning({ id: users.id });
+			await testUserSession(context, email);
+			await use({ page, userId: account!.id });
+		} finally {
+			await db.delete(users).where(eq(users.email, email));
+			await client.end();
+		}
+	}
+});
 
 function databaseUrl(): string {
 	return (
@@ -84,20 +92,8 @@ async function openVerseMenu(page: Page, resourceId: string, verseKey: string): 
 	await verse(page, resourceId, verseKey).getByRole('link', { name: /Vers/ }).first().click();
 }
 
-/** The id of the account that just registered, for tests that seed rows the UI cannot create. */
-async function accountId(email: string): Promise<string> {
-	const { client, db } = createDb(databaseUrl(), { max: 1 });
-	try {
-		const [account] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
-		if (!account) throw new Error('account not found');
-		return account.id;
-	} finally {
-		await client.end();
-	}
-}
-
-test('the verse menu highlights a verse in every translation', async ({ page }) => {
-	await register(page, uniqueEmail());
+test('the verse menu highlights a verse in every translation', async ({ reader }) => {
+	const { page } = reader;
 
 	await page.goto('/Joh3');
 	await openVerseMenu(page, 'SEEDDE', JOHN_17);
@@ -126,8 +122,8 @@ test('the verse menu highlights a verse in every translation', async ({ page }) 
 		.toBe(true);
 });
 
-test('picking the active colour again clears the verse', async ({ page }) => {
-	await register(page, uniqueEmail());
+test('picking the active colour again clears the verse', async ({ reader }) => {
+	const { page } = reader;
 
 	await page.goto('/Joh3');
 	await openVerseMenu(page, 'SEEDDE', JOHN_17);
@@ -207,18 +203,29 @@ test('a verse stroke follows the text when the previous chapter is prepended', a
 });
 
 test('selecting verse text marks nothing and leaves the browser its own selection', async ({
-	page
+	reader
 }) => {
-	await register(page, uniqueEmail());
+	const { page } = reader;
+	await page.setViewportSize({ width: 1000, height: 750 });
 	await page.goto('/Joh3');
 
 	const target = verse(page, 'SEEDDE', JOHN_16).locator('.verse-text').last();
 	await target.hover();
-	const box = (await target.boundingBox())!;
+	// The centre of a wrapped verse's bounding box can fall between lines.
+	// Drag across the actual text fragments, including any intervening line breaks.
+	const { start, end } = await target.evaluate((element) => {
+		const rects = [...element.getClientRects()].filter((rect) => rect.width > 0);
+		const first = rects[0]!;
+		const last = rects.at(-1)!;
+		return {
+			start: { x: first.left + 1, y: first.top + first.height / 2 },
+			end: { x: last.right - 1, y: last.top + last.height / 2 }
+		};
+	});
 
-	await page.mouse.move(box.x + 4, box.y + box.height / 2);
+	await page.mouse.move(start.x, start.y);
 	await page.mouse.down();
-	await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2, { steps: 10 });
+	await page.mouse.move(end.x, end.y, { steps: 10 });
 	await page.mouse.up();
 
 	// No palette, no menu: a drag across the text is a text selection and nothing else.
@@ -226,15 +233,14 @@ test('selecting verse text marks nothing and leaves the browser its own selectio
 	await expect(page.getByRole('menu')).toHaveCount(0);
 
 	// And the browser's own selection still works, so the text can be copied.
-	expect(await page.evaluate(() => window.getSelection()?.toString().trim().length ?? 0)) //
-		.toBeGreaterThan(0);
+	const selected = await page.evaluate(() => window.getSelection()?.toString());
+	expect(selected).toContain('also hat');
+	expect(selected).toContain('gab');
 });
 
-test('a stored word range is still painted, in its own translation only', async ({ page }) => {
+test('a stored word range is still painted, in its own translation only', async ({ reader }) => {
+	const { page, userId } = reader;
 	await page.setViewportSize({ width: 1200, height: 750 });
-	const email = uniqueEmail();
-	await register(page, email);
-	const userId = await accountId(email);
 
 	const { client, db } = createDb(databaseUrl(), { max: 1 });
 	try {
@@ -276,10 +282,8 @@ test('a stored word range is still painted, in its own translation only', async 
 	await expect(markerStrokes(page, 'SEEDPLAIN', JOHN_16, 'partial')).toHaveCount(0);
 });
 
-test('a stored section spanning two verses is still painted across both', async ({ page }) => {
-	const email = uniqueEmail();
-	await register(page, email);
-	const userId = await accountId(email);
+test('a stored section spanning two verses is still painted across both', async ({ reader }) => {
+	const { page, userId } = reader;
 
 	const { client, db } = createDb(databaseUrl(), { max: 1 });
 	try {
@@ -338,11 +342,9 @@ function lightness(color: string): number {
 }
 
 test('marker fills follow the color scheme while verse text retains the theme ink', async ({
-	page
+	reader
 }) => {
-	const email = uniqueEmail();
-	await register(page, email);
-	const userId = await accountId(email);
+	const { page, userId } = reader;
 
 	const { client, db } = createDb(databaseUrl(), { max: 1 });
 	try {
@@ -391,11 +393,9 @@ test('marker fills follow the color scheme while verse text retains the theme in
 });
 
 test('a whole-verse highlight created before sections existed keeps applying to every translation', async ({
-	page
+	reader
 }) => {
-	const email = uniqueEmail();
-	await register(page, email);
-	const userId = await accountId(email);
+	const { page, userId } = reader;
 
 	const { client, db } = createDb(databaseUrl(), { max: 1 });
 	try {
