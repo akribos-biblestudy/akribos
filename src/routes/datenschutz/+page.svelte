@@ -139,6 +139,23 @@
 	</section>
 
 	<section class="mb-8">
+		<h2 class="mb-2 text-lg font-semibold">Persönliche Blogs</h2>
+		<p class="text-stone-700 dark:text-stone-300">
+			Wenn du einen Blog beantragst, prüft die Administration den von dir angegebenen Blognamen, die
+			Adresse und die ausdrücklich für dein Blog-Impressum eingegebenen Betreiberangaben. Nach
+			Freigabe sind diese Angaben öffentlich im Internet lesbar. Für jeden einzelnen Beitrag
+			bestätigst du zusätzlich die ausgewählte Fassung deiner Notiz und die öffentlichen
+			Schlagwörter. Das Blogarchiv macht diese Beiträge nach Text, Schlagwort und Datum auffindbar.
+		</p>
+		<p class="mt-3 text-stone-700 dark:text-stone-300">
+			Du kannst Beiträge unter „Mein Blog“ aus dem Archiv entfernen und die Betreiberangaben ändern.
+			Das Zurückziehen der zugrunde liegenden Notizfreigabe entfernt auch die Blogfassung. Wenn du
+			das Konto löschst, werden Blog und Beiträge aus Akribos gelöscht. Kopien, die Dritte bereits
+			abgerufen haben, können außerhalb von Akribos fortbestehen.
+		</p>
+	</section>
+
+	<section class="mb-8">
 		<h2 class="mb-2 text-lg font-semibold">Native Akribos-App</h2>
 		<p class="text-stone-700 dark:text-stone-300">
 			Die Akribos-App verbindet sich über HTTPS mit akribos.de, um Bibeltexte, Nachschlagewerke und
