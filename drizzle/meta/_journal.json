@@ -372,6 +372,20 @@
       "when": 1795855358732,
       "tag": "0052_user_pdf_template",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797067505079,
+      "tag": "0053_account_news",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797085856893,
+      "tag": "0054_github_release_notes",
+      "breakpoints": true
     }
   ]
 }

@@ -175,6 +175,28 @@ The token generation, expiry, single-use and rate-limit design follows the appli
 the [OWASP token and PIN recommendations](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html#general-security-practices).
 The requested password/code step intentionally reveals which sign-in method an address uses.
 
+## News and newsletters
+
+Publish German release notes in a stable GitHub release of `akribos-biblestudy/akribos` or
+`akribos-biblestudy/akribos-app`. The worker fetches public releases on startup and every
+30 minutes. Drafts, pre-releases and tags without a release are excluded. A failed fetch
+keeps that repository's previous history. The browser version link uses the latest web tag
+and falls back to the package version. Set `AKRIBOS_DISABLE_RELEASE_SYNC=1` for isolated tests.
+
+For an announcement, open **Verwaltung → Neuigkeiten** and enter its title and text.
+Check the desktop, mobile and plain-text previews. The unsubscribe link uses a placeholder
+until delivery. Choose **In Web und App veröffentlichen** to show the post to signed-in accounts.
+
+The published entry shows its content and the number of subscribed active accounts with verified
+addresses. Select the confirmation and **Versand starten** to queue this entry once. Refresh the
+admin page to inspect delivery counts. Brevo acceptance does not confirm inbox receipt. The worker
+resumes pending deliveries after restarts, rotates among campaigns and checks subscription and
+account status before each submission. It skips withdrawn subscriptions. An in-flight message may arrive after an unsubscribe. Definite
+rejections can be retried from the admin page. For an ambiguous response or interrupted submission,
+inspect Brevo's delivery history before considering any manual follow-up. No automatic resend occurs.
+For isolated testing use a local database, leave `BREVO_API_KEY` unset and specify an explicit
+`MAIL_TEST_OUTBOX` file. Without a configured transport the admin cannot queue a mailing.
+
 ## Device-specific workspace selection
 
 Migration `0043_outstanding_robbie_robertson.sql` adds the active workspace and selection version to

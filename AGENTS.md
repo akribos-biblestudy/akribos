@@ -338,6 +338,28 @@ Zuordnungen nicht versehentlich entfernen. Die Zuordnung erteilt keinerlei Resso
 iOS benötigt separat eine echte signierte Application-ID und `apple-app-site-association`; solange
 kein Apple-Team/App-ID-Präfix feststeht, keinen erfundenen AASA-Eintrag veröffentlichen.
 
+## Neuigkeiten und Newsletter
+
+Die Änderungshistorie unter `/news` zeigt Gästen im Browser veröffentlichte GitHub-Releases.
+Das Konto ergänzt redaktionelle Hinweise und teilt den expliziten Lesestatus zwischen Web und App.
+Nur der erste sichtbare Eintrag der gemeinsamen Historie kann ungelesen sein. Maßgeblich sind
+`published_at DESC, id DESC` über alle Seiten, Web- und App-Releases sowie manuelle Beiträge.
+Erst nach dieser Auswahl die Lesebestätigung prüfen. Das Archiv liefert auch für bestehende Konten
+`read: true`, ohne alte Lesebestätigungen anzulegen oder zu löschen. Nur ein expliziter POST
+bestätigt genau die angezeigte ID. Zwischenzeitlich veröffentlichte Einträge bleiben ungelesen.
+Beim Abgleich in `src/lib/server/news/releases.ts` bleibt die Identität je Repository und
+GitHub-Release-ID erhalten. Auch beim Rückzug bleiben Lesebestätigungen bestehen.
+Nur manuelle Beiträge aus `/admin/news` dürfen in den Versand. Die Vorschau und der Versand
+verwenden `src/lib/mail/newsletter.ts`. Die Aktion `?/preview` speichert nichts und nur
+die Zustellung erhält den persönlichen Abmeldetoken.
+Veröffentlichen löst keine E-Mail aus. Eine gesonderte Versandaktion stellt je Beitrag einmalig
+aktive, bestätigte Abonnenten in eine dauerhafte Warteschlange. Bestehende und neue Konten
+beginnen ohne Newsletter. Ein Abmeldelink betrifft genau ein Abonnement und wird erst per POST
+wirksam. Eine neue Anmeldung macht frühere Abmeldelinks und Versandaufträge unwirksam.
+Der Worker bedient gleichzeitig wartende Newsletter reihum, auch über Batchgrenzen hinweg.
+Vor Übergabe an Brevo prüft der Worker Kontosperre, Bestätigung und Abonnement erneut. Nach einem
+unklaren Übertragungsergebnis erfolgt kein automatischer Zweitversand.
+
 ## Anmeldung und Registrierung
 
 `/login` fragt zuerst nur die normalisierte E-Mail-Adresse ab; `/register` führt in denselben Ablauf.
@@ -439,6 +461,10 @@ unverändert. Ohne JavaScript bleibt die bisherige Session-Auswahl als Rückfall
 Der kontogebundene HttpOnly-Cookie ist nur ein geprüfter Hinweis nach erneuter Anmeldung. Ein
 Request-Resolver hält Layout, Header, Reader und Root auf derselben tab-lokalen Auswahl; das Menü
 berechnet `isActive` daraus. Fremde URL-Ansichten initialisieren weiterhin keinen benannten Stand.
+Layout und Reader laden parallel. Das Layout schreibt seine Kompatibilitätscookies sofort nach
+dem gemeinsamen Workspace-Abruf und vor dem Warten auf zusätzliche Daten wie die Webversion.
+Sonst kann ein verzögerter Layout-Load die neue Gast-Lesestelle eines Reader-Redirects überschreiben
+und nachfolgende Tab-Änderungen als fremde Ansicht behandeln.
 
 Automatische Scroll-, Such- und Filteränderungen speichern die lokale Arbeitskopie und veröffentlichen
 nur dort veränderte Felder im benannten Stand, sofern die Ressourcenanordnung noch übereinstimmt.

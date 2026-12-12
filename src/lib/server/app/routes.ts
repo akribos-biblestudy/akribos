@@ -92,6 +92,12 @@ const routes: Route[] = [
 		module: () => import('../../../routes/account/highlights/[style]/+page.server')
 	},
 	{
+		id: '/news',
+		pattern: /^\/news$/,
+		actions: ['read', 'subscription'],
+		module: () => import('../../../routes/news/+page.server')
+	},
+	{
 		id: '/notes',
 		pattern: /^\/notes$/,
 		actions: ['create', 'softDelete', 'restore'],
