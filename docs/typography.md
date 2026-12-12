@@ -1,159 +1,109 @@
-# Akribos Text
+# Akribos Text 2.000
 
-Akribos Text 1.000 ist eine eigene, zurückhaltende Weiterentwicklung von
-[Gentium Book 7.000](https://github.com/silnrsi/font-gentium/releases/tag/v7.000).
-Die Schrift übernimmt die von Victor Gaultney und SIL entwickelte humanistische
-Serifenkonstruktion. Sie ist keine vollständig neu gezeichnete Schrift und ihre
-Lesbarkeit wurde nicht durch eine wissenschaftliche Vergleichsstudie nachgewiesen.
-Ziel sind ruhige längere Leseabschnitte und ein zusammenpassendes Schriftbild für
-deutschen Text, griechischen Urtext und wissenschaftliche Umschrift.
+Akribos Text ist die gemeinsame Leseschrift von Website, PDF-Export und nativer App.
+Sie verbindet die lateinischen Buchstaben von [Source Serif 4.005](https://github.com/adobe-fonts/source-serif/releases/tag/4.005R)
+mit dem polytonischen Griechisch von [Gentium Book 7.000](https://github.com/silnrsi/font-gentium/releases/tag/v7.000).
+Die sechs statischen Schnitte enthalten beide Alphabete. Für Hebräisch mit Vokal- und
+Kantillationszeichen bleibt Noto Sans Hebrew eine eigene Schrift.
 
-## Zeichnung und Schnitte
+| Einsatz              | Dateien                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| Reader und Webeditor | [WOFF2](../src/lib/assets/fonts/) und [CSS](../src/lib/typography/fonts.css) mit lokalem Hebrew-Fallback |
+| PDF und Flutter      | [TTF, Lizenztexte und SHA-256-Manifest](../data/fonts/pdf/)                                              |
+| Herkunft und Prüfung | [Quellen und Prüfsummen](../data/fonts/akribos-text/manifest.json) und [Schriftbau](../scripts/fonts/)   |
 
-Es gibt sechs eigene WOFF2-Dateien: Regular und Italic (400), SemiBold und SemiBold
-Italic (600), Bold und Bold Italic (700). Jede entsteht aus dem entsprechenden
-echten Ausgangsschnitt. Keine künstliche Schrägstellung, algorithmische Fettung,
-globale Streckung oder veränderte x-Höhe ersetzt eine gezeichnete Form.
+## Herkunft und Weitergabe
 
-Die Änderungen werden in `scripts/fonts/build.py` als einzelne Konturpunkte und
-Abstände angegeben. Die Zahlen beziehen sich auf 2048 Einheiten je Geviert:
+Für die Schriftdateien, ihre Änderungen, die Skripte in `scripts/fonts/` und diese
+Dokumentation gilt die **SIL Open Font License 1.1**. Die Anwendung selbst bleibt unter AGPL-3.0-only.
 
-| Bereich                                 | Akribos-Änderung                                                                                     | Zweck                                                                                   |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `e`, aufrecht und kursiv                | Unterer Ausgang 12 Einheiten nach links und 32 nach unten, benachbarte Kurvenkontrollen zur Hälfte   | Etwas mehr offene Fläche zwischen Querstrich und Ausgang                                |
-| `c`, aufrecht und kursiv                | Unterer Ausgang 10 nach links und 24 nach unten; oberer Abschluss 18 nach oben; Übergänge zur Hälfte | Die offene rechte Seite bleibt auch in kräftigeren Schnitten deutlicher                 |
-| `l`, aufrecht                           | Linke Fußserife 14 nach innen; rechte 28 nach außen, abgestufte Übergänge und 20 mehr Laufweite      | Ein deutlicher nach rechts gerichteter Abschluss unterscheidet die Form von `I` und `1` |
-| `ľ`, `ł`, aufrecht                      | Dieselbe Fußgestaltung in den separat gezeichneten Glyphen                                           | Konsistenz auch außerhalb zusammengesetzter Akzentformen                                |
-| `r` und zusammengesetzte Akzentformen   | 12 Einheiten zusätzliche Laufweite                                                                   | Etwas mehr Abstand vor dem nächsten Buchstaben, insbesondere bei `rn`                   |
-| Leerzeichen und geschütztes Leerzeichen | 32 Einheiten zusätzliche Breite, rund 0,016 em                                                       | Leicht erkennbarere Wortabstände bei unveränderter Buchstabenbreite                     |
+- Source Serif 4 stammt von Adobe, gestaltet von Frank Grießhammer. [Originalhinweis](https://github.com/adobe-fonts/source-serif/blob/4.005R/LICENSE.md)
+  mit dem reservierten Namen „Source“.
+- Gentium Book stammt von Victor Gaultney und dem Team von SIL Global. Die reservierten Namen
+  „Gentium“ und „SIL“ stehen in der OFL-Datei des verlinkten Originalarchivs.
+- Die Akribos-Beiträge umfassen die Auswahl, die größenabhängige Instanzbildung, den Abgleich
+  der Konturen und Metriken, die Kombination der Zeichensätze und den Anschluss zusätzlicher
+  Akzentzeichen an die lateinischen Buchstaben. Die Familien- und PostScript-Namen der Ableitung
+  verwenden ausschließlich „Akribos Text“ bzw. „AkribosText“ und den jeweiligen Schnitt.
 
-Zusammengesetzte Akzentformen übernehmen ihre geänderten Grundkonturen automatisch.
-Die eigens gezeichnete Kursive behält ihre Bewegung; insbesondere ihr bereits
-eigenständiges `l` wird nicht an den aufrechten Schnitt angeglichen. Alle übrigen
-Grundkonturen, die Kerninglogik und die griechische Akzentpositionierung bleiben
-erhalten. Unpassende ursprüngliche TrueType-Punktanweisungen werden ausschließlich
-aus veränderten Glyphen und deren zusammengesetzten Abkömmlingen entfernt. Andere
-Glyphen behalten das Hinting der Ausgangsschrift.
+[OFL.txt](../data/fonts/akribos-text/OFL.txt) enthält beide Originalvermerke, die reservierten
+Namen, den Akribos-Vermerk und den vollständigen Lizenztext. Jede Akribos-Schriftdatei
+enthält diesen Text in der OpenType-Namenstabelle (ID 13). Bei Weitergabe der Dateien die
+Vermerke und Lizenz beibehalten. Die Schrift darf mit Software verteilt und in Dokumente
+eingebettet werden. Sie darf nicht für sich allein verkauft werden. Für weitere Ableitungen
+gelten ebenfalls die [OFL-Bedingungen](https://openfontlicense.org/open-font-license-official-text/).
 
-## Zeichen und Darstellung
+Die ausgelieferten Kopien [OFL-Akribos-Text.txt](../data/fonts/pdf/OFL-Akribos-Text.txt) und
+[OFL-Noto-Sans-Hebrew.txt](../data/fonts/pdf/OFL-Noto-Sans-Hebrew.txt) sind im Web unter
+`/impressum#schriftlizenzen` und in der App unter „Mehr → Über Akribos → Open-Source-Lizenzen“ lesbar.
+Die Rechte an Bibeltexten und Lexika werden getrennt verwaltet.
 
-Der Websatz enthält Latin, Latin Extended A/B und Additional, IPA/Umschrift,
-Griechisch einschließlich polytonischer Formen, kombinierende Akzente, Satzzeichen,
-Währungszeichen und übliche wissenschaftliche Symbole. Die genauen Unicodebereiche
-stehen als `RANGES` im Buildscript. Er enthält absichtlich keinen unvollständigen
-hebräischen Zeichensatz; Hebräisch mit Vokal- und Kantillationszeichen verwendet
-die separat lokal ausgelieferte Schrift Noto Sans Hebrew. Andere Schriftsysteme
-fallen auf die vorhandene Systemschrift zurück.
+## Aufbau und Metriken
 
-OpenType-Kerning, Standardligaturen, Zeichenkomposition, lokale Formen und
-Akzentpositionierung bleiben erhalten. Kapitälchen, Zahlenvarianten, Brüche und
-hoch-/tiefgestellte Ziffern werden mit ausgeliefert; seltene, in Akribos nicht
-angebotene sprachwissenschaftliche Stilalternativen der Ausgangsschrift entfallen.
-Die Metadaten enthalten vollständige Lizenz- und Urheberangaben. Die tatsächlich
-ausgelieferten Dateien werden über Vite importiert und erhalten gehashte URLs.
+1. Für 400, 600 und 700 verwendet der Build die aufrechte und die kursive TrueType-Quelle
+   von Adobe. Die optische Größe `opsz=18` entspricht der gewählten Leseprobe. Sie bleibt
+   beim Zoomen und in den PDF-Vorlagen konstant. Die Konturänderungen der früheren
+   Gentium-basierten Version 1.000 entfallen.
+2. Alle griechischen Buchstaben einschließlich Greek Extended stammen aus dem jeweils gleich
+   gewichteten Gentium-Book-Schnitt. So wechseln Grundbuchstaben und Formen mit Spiritus,
+   Akzent oder Iota subscriptum innerhalb eines Wortes nicht die Schrift. Weitere Zeichen
+   für IPA, wissenschaftliche Umschrift und kombinierende Akzente ergänzen den Adobe-Bestand.
+3. Das gemeinsame Raster hat 2048 Einheiten je Geviert. Maßgeblich für den Größenabgleich
+   ist die obere Kontur des lateinischen o und des griechischen Omikrons ο. Je nach Schnitt
+   vergrößert der Build Gentium Book proportional um etwa 5 bis 10 Prozent. Das Manifest
+   enthält den genauen Wert `gentiumScaledEm` je Schnitt. Vorbreiten, Kerning, Anker und
+   zusammengesetzte Buchstaben folgen derselben Skalierung. Die Strichstärken ergeben sich
+   aus den echten Gewichtsschnitten und dem proportionalen Abgleich.
+4. Die schreibsystemspezifischen OpenType-Regeln für griechische und lateinische Zeichen
+   bleiben getrennt. Das gemeinsame Font-Raster erhält zusätzliche Ankerverbindungen für
+   Umschrift wie r̥. Die ursprünglichen Hinting-Programme für unterschiedliche Raster entfallen.
+5. Die Zeilenmetriken folgen Source Serif 4. Im regulären Schnitt betragen x-Höhe, Oberlänge
+   und Unterlänge 985, 2122 und 686 Einheiten. Die optionale lokale Ersatzschrift Liberation
+   Serif hat eine x-Höhe von 940/2048. Daher gilt `size-adjust = 985/940`. Die CSS-Werte für
+   Auf- und Abstieg entsprechen 2122/2048 und 686/2048 geteilt durch diesen Faktor.
 
-Die x-Höhe beträgt 930/2048 em (45,41 %), die Grundkonturen wurden dafür nicht
-skaliert. Ausgangspunkt der Anwendung ist einheitlich 18 px für Bibel-, Kommentar-,
-Lexikon- und Notiztext mit 1,7-facher Zeilenhöhe. Die persönliche Leseschrift-Skalierung
-wirkt einmal auf diese Größen; Bedienelemente verwenden weiterhin die Sans-Schrift.
-Urtext und Bibelzitate folgen der Bibelgröße. Freigabeentscheidend bleibt die
-Anwendungsprüfung, nicht allein die isolierte Schriftprobe.
+Der Reader verwendet 18 px bei 100 % für Bibel, Kommentar, Lexikon und Dokumente mit
+1,7-facher Zeilenhöhe. Für Abschnitts- und Buchüberschriften gelten die Faktoren 1,2 und 1,4.
+Der Bibeltext steht im Blocksatz mit automatischer Silbentrennung. Explizite Zeilenumbrüche
+der Quelle werden linksbündig dargestellt. Die App verwendet dieselben TTF-Dateien auch offline.
+Typst behält mit einer festen oberen Textkante von 1260/2048 em die bisherigen Grundlinienabstände
+der drei [PDF-Vorlagen](pdf-export.md).
 
-Abschnittsüberschriften im Reader sind 1,2-mal so groß wie der Bibeltext und folgen
-der persönlichen Skalierung. Buchüberschriften verwenden weiterhin den Faktor 1,4.
-Dies gilt auf schmalen und breiten Bildschirmen gleichermaßen.
-Der Bibeltext wird im Blocksatz mit automatischer Silbentrennung dargestellt, die letzte
-Absatzzeile bleibt natürlich gesetzt. Überschriften bleiben am Zeilenanfang ausgerichtet.
+## Reproduzierbarer Build
 
-Für einen optionalen lokalen Liberation-Serif-Fallback wurden dessen installierte
-x-Höhe (940/2048 em) und die Akribos-Metriken gemessen: `size-adjust: 98.93617%`,
-`ascent-override: 95.74513%`, `descent-override: 27.14424%`, `line-gap-override: 0%`.
-Dies gleicht x-Höhe und Zeilenmetriken an, verspricht aber keine identischen
-Zeilenumbrüche. Georgia war in der Buildumgebung nicht vorhanden; dafür werden
-keine angeblich gemessenen Ersatzmetriken angegeben.
-
-## Lizenz und Herkunft
-
-Die Schriftdateien, ihre Modifikationen, die zugehörigen Font-Buildskripte und diese
-Schriftdokumentation stehen unter der **SIL Open Font License 1.1**, unabhängig von
-der AGPL-Lizenz der Anwendung. Der vollständige Text und das erhaltene
-Originalcopyright stehen in [OFL.txt](../data/fonts/akribos-text/OFL.txt).
-
-Die Originalschrift nennt „Gentium“ und „SIL“ als Reserved Font Names. Die
-abgeleiteten Schriftfamilien-, Voll-, PostScript- und eindeutigen Namen tragen
-deshalb ausschließlich Akribos Text. Die Originalnamen erscheinen nur bei Herkunft,
-Urheberangabe und Lizenz. Es wird keine Unterstützung oder Empfehlung der
-Akribos-Modifikationen durch die Originalautoren behauptet. Die OFL erlaubt
-Änderung, Einbettung und Weitergabe unter ihren Bedingungen; Akribos erhebt keine
-Lizenzgebühren für diese Schrift.
-
-Primärquellen:
-
-- [SIL: Gentium für Entwickler](https://software.sil.org/gentium/developer/)
-- [SIL: Version 7 und Familienstruktur](https://software.sil.org/gentium/release-7-000/)
-- [SIL Open Font License](https://openfontlicense.org/)
-
-## Reproduzierbarer Build und Prüfungen
-
-Die sechs Ausgangs-TTFs stammen unverändert aus `GentiumBook-7.000.zip`. Das
-Buildscript prüft **vor** der Verarbeitung den vollständigen SHA-256 des Archivs:
-
-```text
-fa4e35bcea62dd68befabf4bb7c2765aacd2691f51ec8ae008f5f913ef49f419
-```
-
-Downloadadresse und Ausgabedateien sind mit ihren Hashes in
-[manifest.json](../data/fonts/akribos-text/manifest.json) festgehalten. Für die
-Neuübersetzung wird Python 3.12 mit den exakt gebundenen Werkzeugversionen verwendet.
-Sie gehört nicht zum normalen Node-/Website-Build:
+Voraussetzungen sind Python 3.12, die festgelegten Python-Pakete und für den TTF-Schritt
+die mit `pnpm install --frozen-lockfile` installierten Projektabhängigkeiten. Die normale
+Website und die App laden beim Start keine Schriften von Drittanbietern.
 
 ```sh
 python3 -m venv /tmp/akribos-font-env
-/tmp/akribos-font-env/bin/pip install -r scripts/fonts/requirements.txt
-/tmp/akribos-font-env/bin/python scripts/fonts/build.py
-/tmp/akribos-font-env/bin/python scripts/fonts/build.py --check
+. /tmp/akribos-font-env/bin/activate
+python3 -m pip install -r scripts/fonts/requirements.txt
+python3 scripts/fonts/build.py --check
+pnpm fonts:pdf:check
+python3 scripts/fonts/specimen.py --output /tmp/akribos-text.html
 ```
 
-Der erste Aufruf lädt das versionsgebundene Archiv, erstellt die Fonts und das
-Manifest. `--check` baut in einem temporären Verzeichnis und verlangt byteidentische
-Ergebnisse zu **allen sechs** eingecheckten Dateien und zum Manifest. Beide Aufrufe
-akzeptieren `--source /pfad/GentiumBook-7.000.zip` für einen Build ohne Netzwerk.
-OpenType-Zeitstempel und Versionsangaben sind fest; die aktuelle Uhrzeit geht nicht
-in die Ausgaben ein. Eine Aktualisierung der Quelle benötigt eine bewusste Prüfung
-der Konturpunkte und neue Freigabe.
+Der erste Check verifiziert die SHA-256-Werte der drei Quellen vor dem Öffnen und vergleicht
+alle sechs neu erstellten WOFF2-Dateien und das Manifest bytegenau. Für einen Offline-Build
+akzeptiert er `--source-dir VERZEICHNIS` mit `SourceSerif4Variable-Roman.ttf`,
+`SourceSerif4Variable-Italic.ttf` und `GentiumBook-7.000.zip`.
+Die Prüfung umfasst Konturen, Gewicht, Kursivstatus, Namen, Lizenz, Zeichenabdeckung,
+Kerning sowie die Darstellung von NFC und NFD mit HarfBuzz. Die Schriftprobe enthält
+alle sechs Schnitte, gemischte Texte und eine helle und dunkle Ansicht.
 
-Jede neu eingelesene WOFF2-Ausgabe wird auf echte Gewichte/Kursiven, Namen und
-Lizenz, vollständige geplante Zeichenabdeckung, tatsächlich veränderte Konturen
-einschließlich Akzentformen und unveränderte griechische Grundformen geprüft.
-HarfBuzz formt deutsche und polytonisch-griechische Passagen sowie Umschrift in
-NFC und NFD. Die Glyphenpositionen müssen übereinstimmen, kein Zeichen darf als
-`.notdef` erscheinen; Kerning und Positionierung gestapelter Akzente werden eigens
-geprüft. Das ersetzt nicht die visuelle Prüfung auf verschiedenen Betriebssystemen.
-
-Eine offline verwendbare Vorher-/Nachher-Schriftprobe lässt sich zusätzlich erzeugen:
+Bei einer beabsichtigten Änderung zunächst die Herkunft, Rechte und Hashes prüfen.
+Dann die Assets neu bauen und alle Prüfungen erneut ausführen.
 
 ```sh
-/tmp/akribos-font-env/bin/python scripts/fonts/specimen.py \
-  --source /tmp/GentiumBook-7.000.zip --output /tmp/akribos-font-proof.html
+python3 scripts/fonts/build.py
+pnpm fonts:pdf
+python3 scripts/generate-pdf-layout-examples.py
 ```
 
-Sie zeigt Original und Akribos bei identischer Größe, vergrößerte Konturen, alle
-sechs Schnitte, griechische Akzente, Umschrift und helle/dunkle Leseflächen. Die Datei
-enthält die Fonts direkt und sendet keine Daten an externe Dienste.
-
-Die [redaktionelle Vorher-/Nachher-Schriftprobe](screenshots/issue-288-font-proof.png)
-wurde aus dieser Datei in Chromium bei 1440 CSS-Pixeln Breite aufgenommen. Sie ist
-eine eigens zusammengestellte Schriftprobe und keine Aufnahme der Produktionsseite.
-
-## PDF fonts
-
-The approved PDF Studienblatt uses the same six Akribos Text faces as the reader. The files under
-`data/fonts/pdf/` are losslessly decompressed TrueType versions of the versioned WOFF2 sources;
-this is a container conversion, not a second font design. Noto Sans Hebrew supplies regular, semibold
-and bold Hebrew. Typst embeds font subsets into every PDF, so recipients need no installed fonts.
-Code uses the pinned Typst release's embedded DejaVu Sans Mono. System font discovery is disabled.
-
-`pnpm fonts:pdf` regenerates the print files; `pnpm fonts:pdf:check` checks the manifest, original
-OpenType tables and representative NFC/NFD shaping. Tool versions, source hashes and OFL licenses
-are versioned with the assets. See [operations.md](operations.md) for the build environment and
-[pdf-export.md](pdf-export.md) for layout and failure behavior.
+Der zweite Schritt entpackt WOFF2 verlustfrei als TTF und prüft sämtliche OpenType-Tabellen
+sowie die eingebettete Lizenz. Der letzte Schritt benötigt Typst 0.15.1, Poppler und ImageMagick.
+Für die App die sechs `akribos-text-*.ttf` und `OFL-Akribos-Text.txt` aus `data/fonts/pdf/`
+unverändert nach `../akribos-app/assets/fonts/` übernehmen. Vor einer Freigabe den tatsächlichen
+Paketinhalt mit dem Manifest vergleichen. Änderungen am Hebräisch-Fallback erfordern zusätzlich
+dessen eigene Dateien und Lizenz.
