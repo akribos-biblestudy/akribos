@@ -1,11 +1,12 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { config } from '../config.ts';
 import { newsletterMail } from '../../mail/newsletter.ts';
 import type { Database } from '../db/client.ts';
 import { newsPosts, newsletterDeliveries } from '../db/schema.ts';
 import { logger } from '../logger.ts';
 import { MailRejectedError, mailer } from '../mail/index.ts';
-import { publishBundledNews } from './posts.ts';
+import { editorialPost } from './posts.ts';
+import { syncGitHubReleases } from './releases.ts';
 
 export function newsletterTransportAvailable() {
 	return Boolean(config().BREVO_API_KEY || config().MAIL_TEST_OUTBOX);
@@ -17,7 +18,7 @@ export async function queueNewsletter(db: Database, postId: string) {
 		const [post] = await tx
 			.update(newsPosts)
 			.set({ mailQueuedAt: new Date() })
-			.where(and(eq(newsPosts.id, postId), isNull(newsPosts.mailQueuedAt)))
+			.where(and(editorialPost, eq(newsPosts.id, postId), isNull(newsPosts.mailQueuedAt)))
 			.returning({ id: newsPosts.id });
 		if (!post) return false;
 		await tx.execute(sql`
@@ -33,7 +34,16 @@ export async function retryRejected(db: Database, postId: string) {
 	await db
 		.update(newsletterDeliveries)
 		.set({ status: 'pending', updatedAt: new Date() })
-		.where(and(eq(newsletterDeliveries.postId, postId), eq(newsletterDeliveries.status, 'failed')));
+		.where(
+			and(
+				eq(newsletterDeliveries.postId, postId),
+				eq(newsletterDeliveries.status, 'failed'),
+				inArray(
+					newsletterDeliveries.postId,
+					db.select({ id: newsPosts.id }).from(newsPosts).where(editorialPost)
+				)
+			)
+		);
 }
 
 /** Commit the claim before contacting the provider: a crash after acceptance must not resend. */
@@ -52,10 +62,11 @@ export async function deliverNext(db: Database, postId: string) {
 		title: string;
 		body: string;
 	}>(sql`
-		select u.email, s.token, p.title, p.body from newsletter_deliveries d
+		select u.email, s.token, news_posts.title, news_posts.body from newsletter_deliveries d
 		join newsletter_subscriptions s on s.user_id = d.user_id and s.token = d.subscription_token
 		join users u on u.id = s.user_id and u.disabled_at is null and u.email_verified_at is not null
-		join news_posts p on p.id = d.post_id where d.post_id = ${job.post_id} and d.user_id = ${job.user_id}
+		join news_posts on news_posts.id = d.post_id and ${editorialPost}
+		where d.post_id = ${job.post_id} and d.user_id = ${job.user_id}
 	`);
 	let status: 'sent' | 'skipped' | 'failed' | 'uncertain' = 'skipped';
 	if (recipient) {
@@ -114,18 +125,19 @@ export async function recoverInterrupted(db: Database) {
 let timer: ReturnType<typeof setInterval> | undefined;
 export function startNewsWorker(db: Database) {
 	if (timer) return;
+	// Keep release fetches independent of the newsletter provider and its delivery loop.
+	if (process.env.AKRIBOS_DISABLE_RELEASE_SYNC !== '1') {
+		const sync = () => void syncGitHubReleases(db);
+		sync();
+		setInterval(sync, 30 * 60_000).unref();
+	}
 	let running = false;
-	let installed = false;
 	let nextRecovery = 0;
 	let previous: string | null = null;
 	async function tick() {
 		if (running) return;
 		running = true;
 		try {
-			if (!installed) {
-				await publishBundledNews(db);
-				installed = true;
-			}
 			if (!newsletterTransportAvailable()) return;
 			if (Date.now() >= nextRecovery) {
 				await recoverInterrupted(db);

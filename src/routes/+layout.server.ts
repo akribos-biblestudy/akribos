@@ -1,4 +1,5 @@
-import { newestUnread } from '$lib/server/news/posts';
+import { version as packageVersion } from '../../package.json';
+import { latestWebReleaseTag, newestUnread } from '$lib/server/news/posts';
 import { getDb } from '$lib/server/db';
 import { listSavedReaderWorkspaces } from '$lib/server/repositories/saved-reader-workspaces';
 import { listBibles } from '$lib/server/repositories/resources';
@@ -27,6 +28,7 @@ export async function load({ cookies, locals, url }) {
 	if (isAppEditorPath(url.pathname)) {
 		return {
 			appEditor: true,
+			siteVersion: packageVersion,
 			unreadNews: null,
 			initializeReaderWorkspace: false,
 			savedWorkspaces: [] as SavedWorkspaceSummary[],
@@ -50,9 +52,10 @@ export async function load({ cookies, locals, url }) {
 	if (cookies.get('analytics-consent') !== undefined)
 		cookies.delete('analytics-consent', { path: '/' });
 	const db = getDb();
-	const [bibles, unreadNews] = await Promise.all([
+	const [bibles, unreadNews, webTag] = await Promise.all([
 		listBibles(db, locals.user?.id),
-		locals.user ? newestUnread(db, locals.user.id) : null
+		locals.user ? newestUnread(db, locals.user.id) : null,
+		latestWebReleaseTag(db)
 	]);
 	const defaultBibleId = bibles.some((bible) => bible.id === locals.user?.defaultBibleId)
 		? locals.user!.defaultBibleId
@@ -77,6 +80,7 @@ export async function load({ cookies, locals, url }) {
 			: [];
 	return {
 		appEditor: false,
+		siteVersion: webTag ?? packageVersion,
 		unreadNews,
 		initializeReaderWorkspace,
 		savedWorkspaces,

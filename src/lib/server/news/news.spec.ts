@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { config } from '../config.ts';
 import { createDb } from '../db/client.ts';
-import { newsPosts, newsletterDeliveries, users } from '../db/schema.ts';
+import { newsPosts, newsReads, newsletterDeliveries, users } from '../db/schema.ts';
 import { MailRejectedError, setMailer } from '../mail/index.ts';
 import {
 	deliverBatch,
@@ -13,10 +13,11 @@ import {
 	retryRejected
 } from './delivery.ts';
 import {
+	latestWebReleaseTag,
+	listAdminNews,
 	markNewsRead,
 	newsPage,
 	newestUnread,
-	publishBundledNews,
 	setSubscription
 } from './posts.ts';
 
@@ -109,8 +110,7 @@ it('queues the eligible audience once, rechecks revoked subscriptions and locks,
 	expect(await deliverNext(db, postId)).toBe(false);
 });
 
-it('locates an older entry on its archive page and keeps per-account read receipts through a redeploy', async () => {
-	await publishBundledNews(db);
+it('locates an older entry on its archive page and keeps read receipts per account', async () => {
 	const firstUser = randomUUID();
 	const otherUser = randomUUID();
 	await db.insert(users).values([
@@ -134,12 +134,102 @@ it('locates an older entry on its archive page and keeps per-account read receip
 	);
 	const newest = await newestUnread(db, firstUser);
 	await markNewsRead(db, firstUser, newest!.id);
-	await publishBundledNews(db);
 	expect((await newestUnread(db, firstUser))?.id).not.toEqual(newest!.id);
 	expect((await newestUnread(db, otherUser))?.id).toBe(newest!.id);
 	const archive = await newsPage(db, firstUser, 1, archiveId);
 	expect(archive.pageNumber).toBe(archive.pageCount);
 	expect(archive.entries).toContainEqual(expect.objectContaining({ id: archiveId, read: false }));
+});
+
+it('keeps guest history, subscription, release versions and newsletter campaigns separate', async () => {
+	const user = randomUUID();
+	await setSubscription(db, user, true);
+	const legacy = '65d11e70-2427-4ab9-96dc-a225ee7a1925';
+	const withdrawn = randomUUID();
+	const app = randomUUID();
+	const web = randomUUID();
+	const manual = randomUUID();
+	const release = { title: 'Release', body: '## Inhalt' };
+	await db.insert(newsPosts).values([
+		{ ...release, id: legacy },
+		{
+			...release,
+			id: withdrawn,
+			releaseKey: 'web:3',
+			releaseRepo: 'web',
+			releaseTag: 'v3',
+			withdrawnAt: new Date()
+		},
+		{ ...release, id: manual, title: 'Video', publishedAt: new Date('2026-03-01') },
+		{
+			...release,
+			id: app,
+			releaseKey: 'app:2',
+			releaseRepo: 'app',
+			releaseTag: 'v2',
+			publishedAt: new Date('2026-02-01')
+		}
+	]);
+	expect(await latestWebReleaseTag(db)).toBeNull();
+	await db.insert(newsPosts).values({
+		...release,
+		id: web,
+		releaseKey: 'web:1',
+		releaseRepo: 'web',
+		releaseTag: 'v1',
+		publishedAt: new Date('2026-01-01')
+	});
+	expect(await latestWebReleaseTag(db)).toBe('v1');
+	const guest = await newsPage(db, null, 1, manual);
+	expect(guest.newsletterSubscribed).toBe(false);
+	expect(guest.entries).toMatchObject([
+		{ id: app, releaseRepo: 'app', releaseTag: 'v2', read: true },
+		{ id: web, releaseRepo: 'web', releaseTag: 'v1', read: true }
+	]);
+	const page = await newsPage(db, user, 1, null);
+	expect(page.newsletterSubscribed).toBe(true);
+	expect(page.entries.map((entry) => entry.id)).toEqual([manual, app, web]);
+	expect((await newestUnread(db, user))?.id).toBe(manual);
+	expect((await listAdminNews(db, 1)).posts.map((post) => post.id)).toEqual([manual]);
+	for (const id of [legacy, withdrawn, web, app]) expect(await queueNewsletter(db, id)).toBe(false);
+	// A new entry appears before the reader submits the IDs rendered on their page.
+	const incoming = randomUUID();
+	await db.insert(newsPosts).values({ ...release, id: incoming });
+	await markNewsRead(db, user, [manual, web, app, app, legacy, withdrawn]);
+	await markNewsRead(db, user, [manual, web, app]);
+	expect(await db.select().from(newsReads)).toHaveLength(3);
+	expect((await newestUnread(db, user))?.id).toBe(incoming);
+	await markNewsRead(db, user, incoming);
+	expect(await newestUnread(db, user)).toBeNull();
+});
+
+it('counts and ranks only visible releases for a public archive link', async () => {
+	const linked = randomUUID();
+	await db.insert(newsPosts).values([
+		{
+			id: linked,
+			title: 'Web',
+			body: 'Text',
+			releaseKey: 'web:0',
+			releaseRepo: 'web',
+			releaseTag: 'v1',
+			publishedAt: new Date('2020-01-01')
+		},
+		...Array.from({ length: 19 }, (_, i) => ({
+			id: randomUUID(),
+			title: 'App',
+			body: 'Text',
+			releaseKey: 'app:' + i,
+			releaseRepo: 'app' as const,
+			releaseTag: 'v1'
+		})),
+		{ id: randomUUID(), title: 'Video', body: 'Text' }
+	]);
+	const guest = await newsPage(db, null, 1, linked);
+	expect(guest.pageNumber).toBe(1);
+	expect(guest.pageCount).toBe(1);
+	expect(guest.entries.at(-1)?.id).toBe(linked);
+	expect((await newsPage(db, randomUUID(), 1, linked)).pageNumber).toBe(2);
 });
 
 it('alternates campaigns across ticks and leaves interrupted handoffs out of retries', async () => {
