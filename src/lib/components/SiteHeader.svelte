@@ -19,13 +19,11 @@
 	let {
 		user = null,
 		savedWorkspaces = [],
-		unreadNews = null,
 		readerPreferences = null,
 		initializingWorkspace = false,
 		guestTourDone = false
 	}: {
 		savedWorkspaces?: SavedWorkspaceSummary[];
-		unreadNews?: { id: string; title: string } | null;
 		user?: {
 			displayName: string | null;
 			email: string;
@@ -107,16 +105,6 @@
 		</a>
 
 		<div class="flex min-w-0 flex-1 items-center justify-end gap-0.5">
-			{#if user && unreadNews && page.url.pathname !== '/news'}
-				<a
-					href={'/news?entry=' + unreadNews.id + '#news-' + unreadNews.id}
-					aria-label={'Ungelesene Neuigkeiten: ' + unreadNews.title}
-					title={unreadNews.title}
-					class="rounded-full bg-accent-100 px-2 py-1 text-xs font-semibold text-accent-800 hover:underline dark:bg-accent-900 dark:text-accent-200"
-				>
-					<span class="sm:hidden">Neu</span><span class="hidden sm:inline">Neuigkeiten</span>
-				</a>
-			{/if}
 			{#if user}<ReaderWorkspaceMenu
 					workspaces={savedWorkspaces}
 					reader={!!readerPreferences}
@@ -201,7 +189,6 @@
 					<a href="/notes" role="menuitem" data-sveltekit-preload-data="hover"
 						>{t('nav.documents')}</a
 					>
-					<a href="/news" role="menuitem">Neuigkeiten</a>
 					<a href="/account" role="menuitem" data-sveltekit-preload-data="hover"
 						>{t('nav.account')}</a
 					>

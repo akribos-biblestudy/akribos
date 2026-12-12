@@ -27,6 +27,7 @@
 	import ReferenceContextMenu from '$lib/components/ReferenceContextMenu.svelte';
 	import { REFERENCE_NAVIGATION, type ReferenceNavigation } from '$lib/reader/reference-navigation';
 	import SiteHeader from '$lib/components/SiteHeader.svelte';
+	import VersionLink from '$lib/components/VersionLink.svelte';
 	import type { ReaderWorkspace } from '$lib/reader/workspace';
 	import {
 		DOCUMENT_READER_NAVIGATION,
@@ -207,7 +208,6 @@
 	>
 		<SiteHeader
 			savedWorkspaces={data.savedWorkspaces}
-			unreadNews={data.unreadNews}
 			user={data?.user ?? null}
 			readerPreferences={reader && readerWorkspace
 				? { fontScale: data.readerFontScale, layout: readerWorkspace.layout }
@@ -217,6 +217,9 @@
 		/>
 
 		{@render children()}
+		{#if data.siteVersion}
+			<VersionLink version={data.siteVersion} unread={!!data.unreadNews} />
+		{/if}
 	</div>
 {/if}
 
