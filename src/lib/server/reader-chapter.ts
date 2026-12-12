@@ -22,6 +22,8 @@ export async function loadReaderTabChapter(
 	userId: string | null
 ) {
 	const bibleIds = resource.kind === 'bible' ? [resource.id] : [];
+	const referenceIds =
+		resource.kind === 'commentary' || resource.kind === 'xrefs' ? [resource.id] : [];
 	const [chapter, referenceResources, highlights, markedVerses, documentAnchors] =
 		await Promise.all([
 			loadChapter(db, {
@@ -30,7 +32,7 @@ export async function loadReaderTabChapter(
 				chapter: reference.chapter
 			}),
 			loadReferenceResources(db, {
-				resourceIds: [resource.id],
+				resourceIds: referenceIds,
 				book: reference.book,
 				chapter: reference.chapter
 			}),

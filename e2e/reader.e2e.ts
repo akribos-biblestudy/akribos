@@ -340,6 +340,31 @@ test('resource tabs use the dedicated tab title instead of the selection title',
 	await expect(secondTile.locator('.tab-title')).not.toContainText('Testübersetzung schlicht');
 });
 
+test('switching back reuses the rendered tab and exposes only the active verses', async ({
+	page
+}) => {
+	await page.goto(
+		'/Joh3?layout=single&tab=1.1:SEEDDE:A:Joh3&tab=1.2:SEEDPLAIN:A:Joh3&active=1.1&focus=1'
+	);
+	const tile = page.locator('.reader-tile').first();
+	const column = tile.locator('.flow-column');
+	const verse = tile.locator('[data-verse-key="43:3:16"]');
+	await expect(column).toHaveAttribute('data-resource-id', 'SEEDDE');
+	await expect(verse).toBeVisible();
+	const original = await verse.elementHandle();
+	await tile.getByRole('tab', { name: /^Schlicht/ }).click();
+	await expect(column).toHaveAttribute('data-resource-id', 'SEEDPLAIN');
+	await expect(verse).toHaveCount(1);
+	await expect(verse).toBeVisible();
+	expect(await original.evaluate((node) => node.isConnected)).toBe(false);
+
+	await tile.getByRole('tab', { name: /^Testübersetzung/ }).click();
+	await expect(column).toHaveAttribute('data-resource-id', 'SEEDDE');
+	await expect(verse).toHaveCount(1);
+	await expect(verse).toContainText('Denn also hat Gott die Welt geliebt');
+	expect(await verse.evaluate((node, previous) => node === previous, original)).toBe(true);
+});
+
 test('tabs keep independent references and restore them when activated', async ({ page }) => {
 	await page.goto('/Joh3');
 	await addResourceTab(page, 0, 'SEEDPLAIN');

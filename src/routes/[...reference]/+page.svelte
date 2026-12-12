@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { HighlightRange } from '$lib/bible/segments';
+	import ReaderTabContent from '$lib/components/ReaderTabContent.svelte';
 	import ReaderPlanRow from '$lib/reading-plans/ReaderPlanRow.svelte';
 	import { placeVerseNotes } from '$lib/bible/verse-notes';
 	import { formatCopiedVerses } from '$lib/bible/copy-verse';
@@ -515,6 +517,7 @@
 			{
 				action: actionUrl('addTab'),
 				readerUrl: currentReaderUrl(),
+				initialKind: columnForTile(tileId)?.resource.kind,
 				tileId
 			},
 			anchor
@@ -529,6 +532,7 @@
 			{
 				action: actionUrl('replaceTabResource'),
 				readerUrl: currentReaderUrl(tab.reference),
+				initialKind: columnForTile(tileId)?.resource.kind,
 				tileId,
 				tabId
 			},
@@ -1375,7 +1379,13 @@
 	}
 
 	function columnStreamKey(column: (typeof data.columns)[number]): string {
-		return `${column.activeTab.id}:${column.resource.id}`;
+		return JSON.stringify([
+			data.user?.id,
+			data.activeSavedWorkspaceId,
+			column.activeTab.id,
+			column.resource.id,
+			column.resource.sourceRevision
+		]);
 	}
 
 	function sameReference(left: VerseRef | undefined, right: VerseRef): boolean {
@@ -1851,6 +1861,8 @@
 		)
 	);
 
+	const noWordHighlights: HighlightRange[] = [];
+
 	/**
 	 * Translation-specific coloured sections, split back into one painted range per verse and keyed
 	 * like `data-verse-key` plus the resource id.
@@ -2003,11 +2015,11 @@
 		return () => document.fonts.removeEventListener('loadingdone', alignAfterFontLoad);
 	});
 
-	$effect(() => {
+	function syncColumnStreams() {
 		const columnsKey = data.columns
 			.map(
 				(column) =>
-					`${column.tileId}:${column.activeTab.id}:${column.resource.id}:${column.activeTab.reference.book}:${column.activeTab.reference.chapter}:${column.activeTab.reference.verse ?? ''}`
+					`${column.tileId}:${columnStreamKey(column)}:${column.activeTab.reference.book}:${column.activeTab.reference.chapter}:${column.activeTab.reference.verse ?? ''}`
 			)
 			.join(',');
 		if (columnsKey === streamSignature) return;
@@ -2096,7 +2108,7 @@
 				if (!reusedStreams[index]) void loadStreamNext(index);
 			}
 		});
-	});
+	}
 
 	function suppressProgrammaticFlowScroll(columnIndex: number) {
 		suppressedFlowColumns.add(columnIndex);
@@ -2619,6 +2631,9 @@
 		}
 		return null;
 	}
+	// Set the matching stream before rendering a new tab. Run after the navigation timers
+	// have been initialised, since switching streams cancels pending scroll work.
+	$effect.pre(syncColumnStreams);
 </script>
 
 <svelte:window
@@ -2934,28 +2949,10 @@
 										></span>
 									</div>
 								{/if}
-								<div
-									bind:this={flowColumns[columnIndex]}
-									data-flow-column-index={columnIndex}
-									data-resource-id={column.resource.id}
-									data-copy-source={column.resource.abbrev}
-									class="flow-column"
-									class:search-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
-									role="region"
-									aria-label={column.resource.selectionTitle}
-									aria-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
-									onwheel={(event) => onFlowWheel(event, columnIndex)}
-									ontouchstart={() => makeFlowSource(columnIndex)}
-									onpointerdown={() => makeFlowSource(columnIndex)}
-									onfocusin={() => makeFlowSource(columnIndex)}
-									onscroll={() => onFlowScroll(columnIndex)}
-								>
-									{#if activeStream?.chapter.empty}
-										<p class="empty-resource">{t('reader.chapterEmpty')}</p>
-									{/if}
-									{#if columnStream?.loadingPrevious}
-										<p class="loading-chapter" aria-live="polite">…</p>
-									{/if}
+								{#snippet streamContents(
+									column: (typeof data.columns)[number],
+									columnStream: ColumnStream | undefined
+								)}
 									{#each columnStream?.chapters ?? [] as stream (`${stream.reference.book}:${stream.reference.chapter}`)}
 										{@const firstVerse = firstCellVerse(stream, column.bibleCellIndex)}
 										{@const activeReference = column.activeTab.reference}
@@ -2991,7 +2988,7 @@
 													{@const partial =
 														partialHighlightsByKey.get(
 															`${stream.reference.book}:${stream.reference.chapter}:${cell.verse}:${column.resource.id}`
-														) ?? []}
+														) ?? noWordHighlights}
 													{@const isCurrentVerse =
 														stream.reference.book === activeReference.book &&
 														stream.reference.chapter === activeReference.chapter &&
@@ -3253,6 +3250,37 @@
 											{/each}
 										</section>
 									{/each}
+								{/snippet}
+								<div
+									bind:this={flowColumns[columnIndex]}
+									data-flow-column-index={columnIndex}
+									data-resource-id={column.resource.id}
+									data-copy-source={column.resource.abbrev}
+									class="flow-column"
+									class:search-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
+									role="region"
+									aria-label={column.resource.selectionTitle}
+									aria-hidden={tabSearch !== null || column.resource.kind === 'lexicon'}
+									onwheel={(event) => onFlowWheel(event, columnIndex)}
+									ontouchstart={() => makeFlowSource(columnIndex)}
+									onpointerdown={() => makeFlowSource(columnIndex)}
+									onfocusin={() => makeFlowSource(columnIndex)}
+									onscroll={() => onFlowScroll(columnIndex)}
+								>
+									{#if activeStream?.chapter.empty}
+										<p class="empty-resource">{t('reader.chapterEmpty')}</p>
+									{/if}
+									{#if columnStream?.loadingPrevious}
+										<p class="loading-chapter" aria-live="polite">…</p>
+									{/if}
+									{#key JSON.stringify([data.user?.id, data.activeSavedWorkspaceId])}
+										<ReaderTabContent
+											{column}
+											stream={columnStream}
+											tabs={tile.tabs}
+											children={streamContents}
+										/>
+									{/key}
 									{#if columnStream?.loadingNext}
 										<p class="loading-chapter" aria-live="polite">…</p>
 									{/if}

@@ -2,7 +2,6 @@ import { version as packageVersion } from '../../package.json';
 import { latestWebReleaseTag, newestUnread } from '$lib/server/news/posts';
 import { getDb } from '$lib/server/db';
 import { listSavedReaderWorkspaces } from '$lib/server/repositories/saved-reader-workspaces';
-import { listBibles } from '$lib/server/repositories/resources';
 import { workspaceColumns, writeWorkspaceCompatibilityCookies } from '$lib/server/reader-workspace';
 import { resolveReaderWorkspaceContext } from '$lib/server/reader-workspace-context';
 import {
@@ -35,7 +34,7 @@ export async function load({ cookies, locals, url }) {
 			activeSavedWorkspaceId: null,
 			activeSavedWorkspaceVersion: null,
 			activeSavedWorkspaceContentVersion: null,
-			bibles: [] as Awaited<ReturnType<typeof listBibles>>,
+			bibles: [] as ReadableResource[],
 			defaultBibleId: null,
 			copyReferencePosition: locals.user?.copyReferencePosition ?? 'before',
 			copyIncludeSource: locals.user?.copyIncludeSource ?? false,
@@ -68,8 +67,8 @@ export async function load({ cookies, locals, url }) {
 	const theme = readTheme(cookies, locals.user?.theme);
 	if (theme) writeTheme(cookies, theme);
 
-	const [bibles, unreadNews, webTag, savedWorkspaces] = await Promise.all([
-		listBibles(db, locals.user?.id),
+	const bibles = readerResources.filter((resource) => resource.kind === 'bible');
+	const [unreadNews, webTag, savedWorkspaces] = await Promise.all([
 		locals.user ? newestUnread(db, locals.user.id) : null,
 		latestWebReleaseTag(db),
 		locals.user && !locals.localReader

@@ -136,13 +136,13 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 	if (canonical !== `/${input}`) redirect(301, `${canonical}${url.search}`);
 
 	const db = getDb();
-	const bibles = await listBibles(db, locals.user?.id);
+	const context = await resolveReaderWorkspaceContext({ cookies, locals });
+	const { resources: readerResources, workspace: persistedWorkspace, activeSaved } = context;
+	const bibles = readerResources.filter((resource) => resource.kind === 'bible');
 	if (bibles.length === 0) {
 		error(503, 'Es ist noch keine Bibelübersetzung importiert.');
 	}
 
-	const context = await resolveReaderWorkspaceContext({ cookies, locals });
-	const { resources: readerResources, workspace: persistedWorkspace, activeSaved } = context;
 	const decodedUrlState = decodeReaderUrlState(url);
 	const awaitingInitialViewport = !decodedUrlState && context.awaitingInitialViewport;
 	let workspace = decodedUrlState
@@ -231,7 +231,6 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 		redirect(302, readerUrl(canonical, readerState));
 	}
 
-	const coverage = await bookCoverage(db, [...new Set(selectedBibles)]);
 	let columnIndex = 0;
 	const columnDefinitions = workspace.tiles.flatMap((tile, tileIndex) => {
 		const activeTab = activeReaderTab(tile);
@@ -244,13 +243,11 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 				tileId: tile.id,
 				activeTab,
 				resource,
-				bibleCellIndex: resource.kind === 'bible' ? 0 : null,
-				/** False when this translation does not contain the current book at all. */
-				covers: coverage.get(resource.id)?.has(activeTab.reference.book) ?? false
+				bibleCellIndex: resource.kind === 'bible' ? 0 : null
 			}
 		];
 	});
-	const columns = await Promise.all(
+	const columnsPromise = Promise.all(
 		columnDefinitions.map(async (column) => {
 			const [initialChapter, lexiconEntry] = await Promise.all([
 				loadReaderTabChapter(
@@ -270,10 +267,12 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 		})
 	);
 
-	// Verse lists, so a signed-in reader can add a verse without leaving the chapter. The most recently
-	// used list is offered first, which is the one they are working in.
-	const lists = locals.user ? await listVerseLists(db, locals.user.id) : [];
-	const highlightStyles = locals.user ? await listHighlightStyles(db, locals.user.id) : [];
+	const [columns, coverage, lists, highlightStyles] = await Promise.all([
+		columnsPromise,
+		bookCoverage(db, [...new Set(selectedBibles)]),
+		locals.user ? listVerseLists(db, locals.user.id) : [],
+		locals.user ? listHighlightStyles(db, locals.user.id) : []
+	]);
 
 	// Public scripture text is the same for everyone; a signed-in reader's page is not.
 	setHeaders({
@@ -295,7 +294,10 @@ export async function load({ params, cookies, url, setHeaders, locals }) {
 		workspace,
 		readerState,
 		searchQueries,
-		columns,
+		columns: columns.map((column) => ({
+			...column,
+			covers: coverage.get(column.resource.id)?.has(column.activeTab.reference.book) ?? false
+		})),
 		navigation: {
 			previous: previousChapter(reference.book, reference.chapter),
 			next: nextChapter(reference.book, reference.chapter),
