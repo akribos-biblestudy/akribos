@@ -92,8 +92,10 @@ test('same-panel linked tabs keep the live verse even when a client submits an o
 	await page.keyboard.press('Escape');
 	await tile.locator('.flow-column').evaluate((column) => {
 		const verse = column.querySelector('[data-verse-key="43:3:17"]')!;
+		// Verse 17 can start on the same line as 16. Align its final line below the top fade.
+		const line = [...verse.getClientRects()].at(-1)!;
 		column.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
-		column.scrollTop = (verse as HTMLElement).offsetTop;
+		column.scrollTop += line.top - column.getBoundingClientRect().top - 24;
 		column.dispatchEvent(new Event('scroll'));
 	});
 	await expect(field).toHaveValue('Joh 3,17');

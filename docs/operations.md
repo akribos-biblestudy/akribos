@@ -452,10 +452,12 @@ Edge-Test behaupten.
 ### Container registry and automatic deployment
 
 Pull requests run lint, type checks, unit and end-to-end tests, and a container build. For a pull
-request targeting `main`, the workflow records the Git tree checked out for that run. On a push to
-`main`, the workflow skips the test jobs only if the merged pull request has a successful CI run
-whose recorded tree matches the pushed tree exactly. A direct push, different tree, missing record,
-or failed lookup runs the checks on `main`.
+request targeting `main`, the workflow records the Git tree checked out for that run. A push to `main` or a stable release
+can reuse tests only for the exact merged commit and a successful PR run with the identical Git
+tree. A direct push, different tree, missing record, or failed lookup runs all checks again.
+The image is always built on GitHub. From 2.0.0 onwards the container health command for
+Coolify is `node scripts/healthcheck.mjs`. Older Dev images must keep their built-in probe
+until upgraded. Neither curl nor wget is installed in the runtime image.
 
 Pushes and pull requests verify the build without deploying. The workflow rechecks the release
 status, channel, tag and commit after CI passes. Only published releases trigger a webhook.

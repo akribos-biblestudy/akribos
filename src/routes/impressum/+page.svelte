@@ -1,3 +1,13 @@
+<script lang="ts">
+	import akribosLicense from '../../../data/fonts/pdf/OFL-Akribos-Text.txt?raw';
+	import hebrewLicense from '../../../data/fonts/pdf/OFL-Noto-Sans-Hebrew.txt?raw';
+
+	const fontLicenses = [
+		{ name: 'Akribos Text', text: akribosLicense },
+		{ name: 'Noto Sans Hebrew', text: hebrewLicense }
+	];
+</script>
+
 <svelte:head>
 	<meta name="robots" content="noindex" />
 </svelte:head>
@@ -53,5 +63,29 @@
 			Dienstleistungsmarke von Apple Inc. Diese Marken sind in den USA und weiteren Ländern
 			eingetragen. Android, Google Play und das Google Play-Logo sind Marken von Google LLC.
 		</p>
+	</section>
+
+	<section id="schriftlizenzen" class="mt-8 scroll-mt-20">
+		<h2 class="mb-2 text-lg font-semibold">Schriftlizenzen</h2>
+		<p class="text-stone-700 dark:text-stone-300">
+			Unsere Leseschrift Akribos Text basiert auf Source Serif 4 und Gentium Book. Für hebräische
+			Texte verwenden wir Noto Sans Hebrew. Beide Schriften stehen unter der SIL Open Font License
+			1.1.
+		</p>
+		{#each fontLicenses as font (font.name)}
+			<details class="mt-3">
+				<summary
+					class="cursor-pointer font-semibold text-accent-700 hover:underline dark:text-accent-300"
+				>
+					{font.name}
+				</summary>
+				<p
+					lang="en"
+					class="mt-2 font-sans text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-stone-700 dark:text-stone-300"
+				>
+					{font.text}
+				</p>
+			</details>
+		{/each}
 	</section>
 </main>

@@ -1,4 +1,4 @@
-/* Akribos Text is an OFL-licensed derivative; sources, changes and rebuild instructions:
+/* Akribos Text 2.000 combines Source Serif 4 and Gentium Book under the OFL; sources, changes and rebuild instructions:
    docs/typography.md. Vite fingerprints these local assets; no external font service is used. */
 @font-face {
 	font-family: 'Akribos Text';
@@ -47,9 +47,9 @@
 @font-face {
 	font-family: 'Akribos Text Fallback';
 	src: local('Liberation Serif');
-	size-adjust: 98.9362%;
-	ascent-override: 95.7451%;
-	descent-override: 27.1442%;
+	size-adjust: 104.7872%;
+	ascent-override: 98.8797%;
+	descent-override: 31.9658%;
 	line-gap-override: 0%;
 }
 

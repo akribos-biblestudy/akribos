@@ -26,7 +26,9 @@ Variable nach erfolgreicher Kontrolle wieder entfernen. Der manuelle CI-Lauf auf
 Vor jedem konfigurierten Webhook müssen drei Anfragen an `/healthz/deploy` im Abstand von
 zehn Sekunden HTTP 204 liefern. Bei Speicherdruck, I/O-Stau, fehlenden Messwerten, Import- oder
 Backup-Aufträgen bleibt der Dienst in Betrieb und der Deploy schlägt vor dem POST fehl.
-Der gesonderte Healthcheck `/healthz` bleibt davon unabhängig.
+Der gesonderte Healthcheck `/healthz` bleibt davon unabhängig. Die Images prüfen ihn mit
+`node scripts/healthcheck.mjs` ohne curl. Stabile Releases und Pushes auf `main` dürfen Tests
+nur bei exakt gleichem Git-Baum und erfolgreicher CI des zugehörigen gemergten PR übernehmen.
 
 Die Testdatenbank `akribos_dev` ist getrennt von Live.
 Das Dev-Image prüft vor der Migration den Datenbanknamen und `ORIGIN=https://dev.akribos.de`.
@@ -223,13 +225,18 @@ zeigen; Beispielinhalte werden im dafür vorgesehenen Demokonto angelegt, nicht 
 
 ## Leseschrift und Schriftgrößen
 
-Die lokal ausgelieferte Schrift „Akribos Text“ ist eine offen dokumentierte OFL-Ableitung von
-Gentium Book mit eigenen Kontur- und Abstandsänderungen, keine vollständig neu gezeichnete Familie.
-Herkunft und reproduzierbarer Schriftbau stehen in `docs/typography.md`, Lizenz und Hashmanifest
-unter `data/fonts/akribos-text/`, das Buildskript unter `scripts/fonts/`; die sechs
-echten Schnitte (400/600/700, aufrecht und kursiv) werden als WOFF2 über Vites gehashte Assets geladen.
-Latein und polytonisches Griechisch verwenden diese Schrift; Hebräisch verwendet das lokal gebündelte
-Noto Sans Hebrew. Betriebssystemschriften sind nur Rückfall, kein externer Schriftdienst ist beteiligt.
+„Akribos Text“ 2.000 kombiniert Source Serif 4.005 für lateinische Schrift mit Gentium Book 7.000
+für das gesamte polytonische Griechisch. Pro Gewicht und Neigung gehören beide Zeichensätze
+in dieselbe Fontdatei. Die Höhen von o und ο werden samt Metriken und Akzentankern angeglichen.
+Die sechs statischen Schnitte (400/600/700, aufrecht und kursiv) werden lokal als WOFF2 geladen.
+Hebräisch bleibt separat in Noto Sans Hebrew. Kein externer Schriftendienst.
+Quellen, Prüfsummen und beide Urhebervermerke stehen unter `data/fonts/akribos-text/`,
+der reproduzierbare Build unter `scripts/fonts/` und in `docs/typography.md`.
+Die verlustfrei entpackten TTF-Dateien in `data/fonts/pdf/` sind auch die Quelle für die native
+App. Das Impressum bindet die mitgelieferten OFL-Texte aus diesem Verzeichnis ein. Nach
+Schriftänderungen auch die App-Kopien und die PDF-Beispiele für die Kontoeinstellungen erneuern.
+Die Typst-Textkante erhält die bisherigen Grundlinienabstände aller drei Vorlagen unabhängig
+von der geänderten Versalhöhe.
 
 `src/lib/typography/fonts.css` definiert die Dateien; `layout.css` ist die gemeinsame Größenskala:
 Bibel-, Kommentar-, Lexikon- und Dokumenttext einheitlich 1,125 rem, Zeilenhöhe 1,7. Berechnete Größen

@@ -26,7 +26,10 @@ env:
 jobs:
   previous_ci:
     name: Look for CI on the same source tree
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && github.event.action == 'released' &&
+        !github.event.release.prerelease && !github.event.release.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:

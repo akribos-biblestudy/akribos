@@ -33,6 +33,9 @@
 #set document(title: doc.title, author: if author != "" { (author,) } else { () }, date: none)
 #set text(
   font: ("Akribos Text", "Noto Sans Hebrew"),
+  // Typst adds the cap height to paragraph leading. Keep the approved baseline
+  // distances for all three templates across the change to Akribos Text 2.
+  top-edge: 1260em / 2048,
   size: type-size, lang: "de", region: "DE", fill: ink, hyphenate: book,
 )
 #set page(

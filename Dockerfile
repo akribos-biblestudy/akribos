@@ -86,10 +86,12 @@ COPY --from=pdf-tools /opt/typst/share/typst /usr/local/share/typst
 COPY --from=build --chown=node:node /app/scripts/migrate.ts ./scripts/migrate.ts
 COPY --from=build --chown=node:node /app/package.json ./package.json
 
+COPY --chown=node:node scripts/healthcheck.mjs ./scripts/healthcheck.mjs
+
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["node", "scripts/healthcheck.mjs"]
 
 # No USER here: the container starts as root so it can fix ownership of the mounted volumes, then
 # drops to the unprivileged `node` user before running anything from the image. This matters for
