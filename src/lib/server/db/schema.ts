@@ -390,6 +390,10 @@ export const newsPosts = pgTable(
 		id: uuid('id').primaryKey(),
 		title: text('title').notNull(),
 		body: text('body').notNull(),
+		releaseKey: text('release_key').unique(),
+		releaseRepo: text('release_repo', { enum: ['web', 'app'] }),
+		releaseTag: text('release_tag'),
+		withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
 		publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
 		mailQueuedAt: timestamp('mail_queued_at', { withTimezone: true })
 	},
