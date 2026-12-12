@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { config } from '../config.ts';
+import { newsletterMail } from '../../mail/newsletter.ts';
 import type { Database } from '../db/client.ts';
 import { newsPosts, newsletterDeliveries } from '../db/schema.ts';
 import { logger } from '../logger.ts';
@@ -58,13 +59,10 @@ export async function deliverNext(db: Database, postId: string) {
 	`);
 	let status: 'sent' | 'skipped' | 'failed' | 'uncertain' = 'skipped';
 	if (recipient) {
-		const unsubscribe = new URL('/newsletter/unsubscribe', config().ORIGIN);
-		unsubscribe.searchParams.set('token', recipient.token);
 		try {
 			await mailer().send({
 				to: recipient.email,
-				subject: recipient.title,
-				text: `${recipient.body}\n\nDu erhältst diesen Newsletter, weil du ihn in Akribos abonniert hast.\nNewsletter abbestellen: ${unsubscribe}`
+				...newsletterMail(recipient.title, recipient.body, config().ORIGIN, recipient.token)
 			});
 			status = 'sent';
 		} catch (error) {

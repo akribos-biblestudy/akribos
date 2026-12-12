@@ -84,15 +84,17 @@ function loggingMailer(): Mailer {
 
 let cached: Mailer | undefined;
 
+export function mailSender() {
+	const { MAIL_FROM, MAIL_FROM_NAME } = config();
+	return { email: MAIL_FROM, name: MAIL_FROM_NAME };
+}
+
 export function mailer(): Mailer {
 	if (cached) return cached;
 
 	const settings = config();
 	cached = settings.BREVO_API_KEY
-		? brevoMailer(settings.BREVO_API_KEY, {
-				email: settings.MAIL_FROM,
-				name: settings.MAIL_FROM_NAME
-			})
+		? brevoMailer(settings.BREVO_API_KEY, mailSender())
 		: loggingMailer();
 
 	return cached;
