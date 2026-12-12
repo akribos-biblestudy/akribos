@@ -379,6 +379,13 @@
       "when": 1797067505079,
       "tag": "0053_account_news",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797067785704,
+      "tag": "0054_personal_blogs",
+      "breakpoints": true
     }
   ]
 }

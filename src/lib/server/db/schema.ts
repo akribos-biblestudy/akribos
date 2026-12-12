@@ -1279,6 +1279,57 @@ export const documentPublications = pgTable(
 	]
 );
 
+/** Operator identity is supplied specifically for public display, independently of account data. */
+export const personalBlogs = pgTable(
+	'personal_blogs',
+	{
+		userId: uuid('user_id')
+			.primaryKey()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		slug: text('slug').notNull().unique(),
+		name: text('name').notNull(),
+		operator: text('operator').notNull(),
+		status: text('status', { enum: ['pending', 'approved', 'suspended'] })
+			.notNull()
+			.default('pending'),
+		revision: integer('revision').notNull().default(1)
+	},
+	(table) => [
+		check('personal_blogs_status_check', sql`${table.status} in ('pending','approved','suspended')`)
+	]
+);
+
+/** Independently approved public copy. Revoking the underlying share also removes its blog copy. */
+export const blogPosts = pgTable(
+	'blog_posts',
+	{
+		documentId: uuid('document_id')
+			.primaryKey()
+			.references(() => documentPublications.documentId, { onDelete: 'cascade' }),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => personalBlogs.userId, { onDelete: 'cascade' }),
+		slug: text('slug').notNull(),
+		title: text('title').notNull(),
+		excerpt: text('excerpt').notNull(),
+		bodyHtml: text('body_html').notNull(),
+		plainText: text('plain_text').notNull(),
+		tags: text('tags').array().notNull(),
+		firstPublishedAt: timestamp('first_published_at', { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(table) => [
+		foreignKey({
+			columns: [table.documentId, table.userId],
+			foreignColumns: [documents.id, documents.userId]
+		}).onDelete('cascade'),
+		uniqueIndex('blog_posts_owner_slug_idx').on(table.userId, table.slug),
+		index('blog_posts_archive_idx').on(table.userId, table.firstPublishedAt)
+	]
+);
+
 export type DocumentPublication = typeof documentPublications.$inferSelect;
 
 // --- verse highlights ---------------------------------------------------
