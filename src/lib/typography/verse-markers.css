@@ -15,12 +15,12 @@
 	user-select: none;
 }
 
-[data-verse-marker-layer] > span {
+[data-verse-marker-layer] :is([data-marker-kind], [data-current-verse-rail]) {
 	position: absolute;
 	background-color: var(--marker-light);
 }
 
-.dark [data-verse-marker-layer] > span {
+.dark [data-verse-marker-layer] :is([data-marker-kind], [data-current-verse-rail]) {
 	background-color: var(--marker-dark);
 }
 
@@ -30,4 +30,17 @@
 	inset-inline-start: 0.5rem;
 	inline-size: 3px;
 	border-radius: 3px;
+	animation: current-verse-fade 420ms ease-out 10s forwards;
+}
+
+@keyframes current-verse-fade {
+	to {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-current-verse-rail] {
+		animation-duration: 1ms;
+	}
 }
