@@ -1,0 +1,121 @@
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { config } from '../config.ts';
+import type { Database } from '../db/client.ts';
+import { newsPosts, newsletterDeliveries } from '../db/schema.ts';
+import { logger } from '../logger.ts';
+import { MailRejectedError, mailer } from '../mail/index.ts';
+import { publishBundledNews } from './posts.ts';
+
+export function newsletterTransportAvailable() {
+	return Boolean(config().BREVO_API_KEY || config().MAIL_TEST_OUTBOX);
+}
+
+/** Fix the recipient set once. A repeated POST, including after an empty mailing, cannot extend it. */
+export async function queueNewsletter(db: Database, postId: string) {
+	return db.transaction(async (tx) => {
+		const [post] = await tx
+			.update(newsPosts)
+			.set({ mailQueuedAt: new Date() })
+			.where(and(eq(newsPosts.id, postId), isNull(newsPosts.mailQueuedAt)))
+			.returning({ id: newsPosts.id });
+		if (!post) return false;
+		await tx.execute(sql`
+			insert into newsletter_deliveries (post_id, user_id, subscription_token)
+			select ${postId}, u.id, s.token from newsletter_subscriptions s join users u on u.id = s.user_id
+			where u.disabled_at is null and u.email_verified_at is not null
+		`);
+		return true;
+	});
+}
+
+export async function retryRejected(db: Database, postId: string) {
+	await db
+		.update(newsletterDeliveries)
+		.set({ status: 'pending', updatedAt: new Date() })
+		.where(and(eq(newsletterDeliveries.postId, postId), eq(newsletterDeliveries.status, 'failed')));
+}
+
+/** Commit the claim before contacting the provider: a crash after acceptance must not resend. */
+export async function deliverNext(db: Database) {
+	const [job] = await db.execute<{ post_id: string; user_id: string }>(sql`
+		update newsletter_deliveries set status = 'sending', updated_at = now()
+		where (post_id, user_id) = (
+			select post_id, user_id from newsletter_deliveries where status = 'pending'
+			order by updated_at, post_id, user_id limit 1 for update skip locked
+		) returning post_id, user_id
+	`);
+	if (!job) return false;
+	const [recipient] = await db.execute<{
+		email: string;
+		token: string;
+		title: string;
+		body: string;
+	}>(sql`
+		select u.email, s.token, p.title, p.body from newsletter_deliveries d
+		join newsletter_subscriptions s on s.user_id = d.user_id and s.token = d.subscription_token
+		join users u on u.id = s.user_id and u.disabled_at is null and u.email_verified_at is not null
+		join news_posts p on p.id = d.post_id where d.post_id = ${job.post_id} and d.user_id = ${job.user_id}
+	`);
+	let status: 'sent' | 'skipped' | 'failed' | 'uncertain' = 'skipped';
+	if (recipient) {
+		const unsubscribe = new URL('/newsletter/unsubscribe', config().ORIGIN);
+		unsubscribe.searchParams.set('token', recipient.token);
+		try {
+			await mailer().send({
+				to: recipient.email,
+				subject: recipient.title,
+				text: `${recipient.body}\n\nDu erhältst diesen Newsletter, weil du ihn in Akribos abonniert hast.\nNewsletter abbestellen: ${unsubscribe}`
+			});
+			status = 'sent';
+		} catch (error) {
+			// A lost response may follow a successful submission. Only an explicit rejection is retryable.
+			status = error instanceof MailRejectedError ? 'failed' : 'uncertain';
+		}
+	}
+	await db
+		.update(newsletterDeliveries)
+		.set({ status, updatedAt: new Date() })
+		.where(
+			and(
+				eq(newsletterDeliveries.postId, job.post_id),
+				eq(newsletterDeliveries.userId, job.user_id)
+			)
+		);
+	return true;
+}
+
+let timer: ReturnType<typeof setInterval> | undefined;
+export function startNewsWorker(db: Database) {
+	if (timer) return;
+	let running = false;
+	let installed = false;
+	let nextRecovery = 0;
+	async function tick() {
+		if (running) return;
+		running = true;
+		try {
+			if (!installed) {
+				await publishBundledNews(db);
+				installed = true;
+			}
+			if (!newsletterTransportAvailable()) return;
+			if (Date.now() >= nextRecovery) {
+				await db.execute(sql`
+					update newsletter_deliveries set status = 'uncertain', updated_at = now()
+					where status = 'sending' and updated_at < now() - interval '10 minutes'
+				`);
+				nextRecovery = Date.now() + 300_000;
+			}
+			for (let i = 0; i < 20; i++) {
+				if (!(await deliverNext(db))) break;
+			}
+		} catch {
+			logger.warn('news worker tick failed');
+		} finally {
+			running = false;
+		}
+	}
+	void tick();
+	timer = setInterval(() => void tick(), 10_000);
+	timer.unref();
+}

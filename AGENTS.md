@@ -338,6 +338,19 @@ Zuordnungen nicht versehentlich entfernen. Die Zuordnung erteilt keinerlei Resso
 iOS benötigt separat eine echte signierte Application-ID und `apple-app-site-association`; solange
 kein Apple-Team/App-ID-Präfix feststeht, keinen erfundenen AASA-Eintrag veröffentlichen.
 
+## Neuigkeiten und Newsletter
+
+Angemeldete Konten sehen unter `/news` Beiträge in Web und App. Ein explizites Markieren als
+gelesen gilt für beide Clients. Releasehinweise mit stabiler UUID werden beim Serverstart
+idempotent aus `src/lib/server/news/posts.ts` veröffentlicht. Neue Einträge benötigen eine neue
+UUID. Die Administration veröffentlicht weitere Beiträge im Klartext unter `/admin/news`.
+Veröffentlichen löst keine E-Mail aus. Eine gesonderte Versandaktion stellt je Beitrag einmalig
+aktive, bestätigte Abonnenten in eine dauerhafte Warteschlange. Bestehende und neue Konten
+beginnen ohne Newsletter. Ein Abmeldelink betrifft genau ein Abonnement und wird erst per POST
+wirksam. Eine neue Anmeldung macht frühere Abmeldelinks und Versandaufträge unwirksam.
+Vor Übergabe an Brevo prüft der Worker Kontosperre, Bestätigung und Abonnement erneut. Nach einem
+unklaren Übertragungsergebnis erfolgt kein automatischer Zweitversand.
+
 ## Anmeldung und Registrierung
 
 `/login` fragt zuerst nur die normalisierte E-Mail-Adresse ab; `/register` führt in denselben Ablauf.

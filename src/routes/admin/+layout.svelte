@@ -9,6 +9,7 @@
 		{ href: '/admin', label: 'Übersicht', icon: 'layout' },
 		{ href: '/admin/resources', label: 'Ressourcen', icon: 'library' },
 		{ href: '/admin/import', label: 'Importieren', icon: 'upload' },
+		{ href: '/admin/news', label: 'Neuigkeiten', icon: 'file-text' },
 		{ href: '/admin/feedback', label: 'Feedback', icon: 'message' },
 		{ href: '/admin/strong-reviews', label: 'Strong-Prüfung', icon: 'check' },
 		{ href: '/admin/bible-downloads', label: 'Bibel-Downloads', icon: 'download' },

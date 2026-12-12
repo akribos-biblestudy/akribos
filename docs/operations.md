@@ -175,6 +175,23 @@ The token generation, expiry, single-use and rate-limit design follows the appli
 the [OWASP token and PIN recommendations](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html#general-security-practices).
 The requested password/code step intentionally reveals which sign-in method an address uses.
 
+## News and newsletters
+
+For a release with a reader-visible change, add its German title, plain-text description and a fresh,
+stable UUID to `publishBundledNews` before building. The server inserts each release once. To publish
+a separate announcement, open **Verwaltung → Neuigkeiten**, enter the title and body, and choose
+**In Web und App veröffentlichen**. Both appear for signed-in accounts across Web and App.
+
+The published entry shows its content and the number of subscribed active accounts with verified
+addresses. Select the confirmation and **Versand starten** to queue this entry once. Refresh the
+admin page to inspect delivery counts. Brevo acceptance does not confirm inbox receipt. The worker
+resumes pending deliveries after restarts, checks subscription and account status before submission
+and skips withdrawn subscriptions. An in-flight message may arrive after an unsubscribe. Definite
+rejections can be retried from the admin page. For an ambiguous response or interrupted submission,
+inspect Brevo's delivery history before considering any manual follow-up. No automatic resend occurs.
+For isolated testing use a local database, leave `BREVO_API_KEY` unset and specify an explicit
+`MAIL_TEST_OUTBOX` file. Without a configured transport the admin cannot queue a mailing.
+
 ## Device-specific workspace selection
 
 Migration `0043_outstanding_robbie_robertson.sql` adds the active workspace and selection version to
