@@ -151,13 +151,23 @@ export async function listDocumentLibraryIndex(
 	else if (filters.deleted !== 'include') conditions.push(isNull(documents.deletedAt));
 
 	const query = filters.query?.trim();
+	const relevance = [];
 	if (query) {
-		const pattern = `%${query}%`;
+		// Treat user input literally, including SQL wildcard characters.
+		const contains = (text: string) => `%${text.replace(/[\\%_]/gu, '\\$&')}%`;
+		const pattern = contains(query);
+		const terms = [...new Set(query.split(/\s+/u))];
+		const titleWords = and(...terms.map((term) => ilike(documents.title, contains(term))))!;
+		relevance.push(sql`case
+			when lower(${documents.title}) = lower(${query}) then 0
+			when ${ilike(documents.title, pattern)} then 1
+			when ${titleWords} then 2
+			else 3 end`);
 		conditions.push(
 			filters.normalizedTagPath
-				? or(ilike(documents.title, pattern), ilike(documents.plainText, pattern))!
+				? or(titleWords, ilike(documents.plainText, pattern))!
 				: or(
-						ilike(documents.title, pattern),
+						titleWords,
 						ilike(documents.plainText, pattern),
 						exists(
 							db
@@ -217,6 +227,7 @@ export async function listDocumentLibraryIndex(
 		)
 		.where(and(...conditions))
 		.orderBy(
+			...relevance,
 			desc(filters.order === 'updated' ? documents.updatedAt : documents.createdAt),
 			desc(documents.id)
 		);

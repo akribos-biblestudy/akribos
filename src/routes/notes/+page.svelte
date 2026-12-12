@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { bookShortName } from '$lib/bible/book-names';
@@ -10,6 +11,18 @@
 	import { SvelteSet, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	let { data, form } = $props();
+	const editingId = $derived(page.url.searchParams.get('edit'));
+	const libraryPage = $derived(data.pagination.page > 1 ? String(data.pagination.page) : null);
+
+	function editUrl(id: string | null): string {
+		return filterUrl({ page: libraryPage, edit: id });
+	}
+
+	function focusTitle(input: HTMLInputElement): void {
+		input.focus({ preventScroll: true });
+		input.select();
+	}
+
 	const expandedTags = new SvelteSet<string>();
 	const tagSearch = $derived(page.url.searchParams.get('tagSearch') ?? '');
 	function searchTags(value: string): void {
@@ -56,7 +69,7 @@
 	}
 
 	function documentUrl(id: string): string {
-		return `/notes/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(page.url.pathname + page.url.search)}`;
+		return `/notes/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(editUrl(null))}`;
 	}
 
 	function filterUrl(overrides: Record<string, string | null>): string {
@@ -347,30 +360,6 @@
 					</nav>
 				</div>
 			</div>
-			{#if data.pagination.pageCount > 1}
-				<nav
-					aria-label={t('documents.pagination.label')}
-					class="mt-3 flex items-center justify-between gap-3 text-sm"
-				>
-					{#if data.pagination.page > 1}
-						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page - 1) })}
-							>{t('documents.pagination.previous')}</a
-						>
-					{:else}<span></span>{/if}
-					<span aria-current="page"
-						>{t('documents.pagination.page', {
-							page: data.pagination.page,
-							total: data.pagination.pageCount
-						})}</span
-					>
-					{#if data.pagination.page < data.pagination.pageCount}
-						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page + 1) })}
-							>{t('documents.pagination.next')}</a
-						>
-					{:else}<span></span>{/if}
-				</nav>
-			{/if}
-
 			{#if data.documents.length === 0}
 				<div
 					class="mt-3 rounded-2xl border border-dashed border-stone-300 bg-[color:var(--surface)] px-6 py-16 text-center dark:border-stone-700"
@@ -398,10 +387,7 @@
 						<li
 							class="document-card group relative flex min-h-48 flex-col rounded-2xl border border-stone-200/80 bg-[color:var(--surface)] shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:border-accent-300 hover:shadow-md dark:border-white/8"
 						>
-							<a
-								href={documentUrl(document.id)}
-								class="document-card-link flex min-h-0 flex-1 flex-col p-5"
-							>
+							<div class="document-card-content flex min-h-0 flex-1 flex-col p-5">
 								<div class="document-title-block">
 									<div class="flex items-center justify-between gap-2">
 										<span
@@ -416,9 +402,75 @@
 											{visibilityLabel(document.visibility)}
 										</span>
 									</div>
-									<h3 class="mt-3 line-clamp-2 font-serif text-lg leading-snug font-semibold">
-										{document.title}
-									</h3>
+									{#if editingId === document.id && !data.filters.deleted}
+										<form
+											method="POST"
+											action={`${editUrl(document.id)}&/rename`}
+											class="relative z-1 mt-2"
+											use:enhance={() =>
+												async ({ result, update }) => {
+													if (result.type === 'redirect') {
+														await goto(result.location, {
+															noScroll: true,
+															replaceState: true,
+															invalidateAll: true
+														});
+														window.document
+															.getElementById(`title-${document.id}`)
+															?.focus({ preventScroll: true });
+													} else await update();
+												}}
+										>
+											<input type="hidden" name="id" value={document.id} />
+											<input type="hidden" name="revision" value={document.revision} />
+											<label class="text-xs font-semibold">
+												{t('documents.editor.title')}
+												<input
+													class="filter-control mt-1"
+													use:focusTitle
+													name="title"
+													required
+													value={form?.id === document.id && form?.renameError
+														? form.draftTitle
+														: document.title}
+												/>
+											</label>
+											{#if form?.id === document.id && form?.renameError}
+												<p class="mt-1 text-sm text-red-700 dark:text-red-300" role="alert">
+													{form.renameError === 'title'
+														? t('documents.library.invalidTitle')
+														: form.renameError === 'conflict'
+															? t('documents.editor.conflict')
+															: t('documents.editor.notFound')}
+												</p>
+											{/if}
+											<div class="mt-1 flex flex-wrap gap-2 text-sm">
+												<button type="submit" class="tag-filter font-semibold"
+													>{t('action.save')}</button
+												>
+												<a class="tag-filter" href={editUrl(null)} data-sveltekit-noscroll
+													>{t('action.cancel')}</a
+												>
+											</div>
+										</form>
+									{:else}
+										<h3 class="mt-3 font-serif text-lg leading-snug font-semibold">
+											{#if data.filters.deleted}
+												{document.title}
+											{:else}
+												<a
+													href={editUrl(document.id)}
+													id={`title-${document.id}`}
+													class="relative z-1 inline-flex max-w-full items-baseline gap-1.5 hover:text-accent-700"
+													title={t('documents.library.rename')}
+													data-sveltekit-noscroll
+												>
+													<span class="line-clamp-2 break-words">{document.title}</span>
+													<Icon name="pencil" class="size-3 shrink-0 text-stone-400" />
+												</a>
+											{/if}
+										</h3>
+									{/if}
 								</div>
 								{#if document.plainText}
 									<p
@@ -443,13 +495,21 @@
 											{t('documents.library.sourceLegacy')}
 										</span>
 									{/if}
+									<a
+										class="document-open mt-2 inline-flex items-center gap-1 font-semibold text-accent-700 dark:text-accent-300"
+										href={documentUrl(document.id)}
+										aria-label={t('documents.library.open', { title: document.title })}
+									>
+										{t('action.open')}
+										<Icon name="arrow-right" class="size-3" />
+									</a>
 								</div>
-							</a>
+							</div>
 
 							<form
 								method="POST"
 								action={data.filters.deleted ? '?/restore' : '?/softDelete'}
-								class="absolute right-3 bottom-3 opacity-100 sm:opacity-0 sm:transition sm:group-hover:opacity-100 sm:focus-within:opacity-100"
+								class="absolute right-3 bottom-3 z-1 opacity-100 sm:opacity-0 sm:transition sm:group-hover:opacity-100 sm:focus-within:opacity-100"
 								onsubmit={(event) => {
 									if (!data.filters.deleted && !confirm(t('documents.deleteConfirm'))) {
 										event.preventDefault();
@@ -470,6 +530,29 @@
 						</li>
 					{/each}
 				</ul>
+			{/if}
+			{#if data.pagination.pageCount > 1}
+				<nav
+					aria-label={t('documents.pagination.label')}
+					class="mt-3 flex items-center justify-between gap-3 text-sm"
+				>
+					{#if data.pagination.page > 1}
+						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page - 1) })}
+							>{t('documents.pagination.previous')}</a
+						>
+					{:else}<span></span>{/if}
+					<span aria-current="page"
+						>{t('documents.pagination.page', {
+							page: data.pagination.page,
+							total: data.pagination.pageCount
+						})}</span
+					>
+					{#if data.pagination.page < data.pagination.pageCount}
+						<a class="tag-filter" href={filterUrl({ page: String(data.pagination.page + 1) })}
+							>{t('documents.pagination.next')}</a
+						>
+					{:else}<span></span>{/if}
+				</nav>
 			{/if}
 		</section>
 	</div>
@@ -528,6 +611,12 @@
 		background: var(--color-stone-100);
 		color: var(--color-accent-700);
 	}
+	.document-open::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
 	.document-results {
 		display: grid;
 		gap: 0.75rem;
@@ -541,7 +630,7 @@
 		}
 	}
 	@media (min-width: 768px) {
-		.document-results.list-view .document-card-link {
+		.document-results.list-view .document-card-content {
 			display: grid;
 			grid-template-columns: minmax(12rem, 0.8fr) minmax(0, 1.2fr) minmax(9rem, auto);
 			align-items: center;
