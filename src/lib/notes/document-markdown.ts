@@ -1264,7 +1264,7 @@ function readHtmlAttribute(attributes: string, name: string): string | null {
 	return match ? decodeHtmlEntities(match[1] ?? match[2] ?? match[3] ?? '') : null;
 }
 
-function documentHtmlToPlainText(html: string): string {
+export function documentHtmlToPlainText(html: string): string {
 	return decodeHtmlEntities(
 		html
 			.replace(/<\/?(?:h[1-6]|p|li|blockquote|pre|ul|ol|table|thead|tbody|tr|th|td)\b[^>]*>/gi, ' ')

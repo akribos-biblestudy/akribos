@@ -11,6 +11,7 @@
 		{ href: '/admin/import', label: 'Importieren', icon: 'upload' },
 		{ href: '/admin/news', label: 'Neuigkeiten', icon: 'file-text' },
 		{ href: '/admin/feedback', label: 'Feedback', icon: 'message' },
+		{ href: '/admin/blogs', label: 'Blogs', icon: 'file-text' },
 		{ href: '/admin/strong-reviews', label: 'Strong-Prüfung', icon: 'check' },
 		{ href: '/admin/bible-downloads', label: 'Bibel-Downloads', icon: 'download' },
 		{ href: '/admin/users', label: 'Nutzer', icon: 'user' },

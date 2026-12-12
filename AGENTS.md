@@ -935,7 +935,7 @@ Tags sind pro Nutzer getrennte Hierarchien in `document_tags`; `/` trennt Pfadse
 zusammengesetzte Eltern-Fremdschlüssel erzwingt denselben Eigentümer, `document_tag_links` enthält nur die
 explizit gewählten Blatt-Tags, und ein Filter auf einen Pfad schließt seine Nachfahren ein.
 
-Besucherseiten lesen ausschließlich `document_publications`, nie die veränderliche Arbeitskopie. Ein
+Freigabelinks lesen ausschließlich `document_publications`, nie die veränderliche Arbeitskopie. Ein
 explizites Veröffentlichen sperrt die Arbeitskopie und ersetzt atomar die vollständige aktuelle
 Momentaufnahme (Titel, Exzerpt, bereinigtes HTML/Markdown, Autorname, Tags und Stellen); weitere
 Autosaves werden erst durch erneutes Veröffentlichen sichtbar. Jedes aktive Konto darf eine **eigene**
@@ -949,8 +949,21 @@ keine Notizen. Alle Freigaben erhalten `noindex, nofollow` als HTTP-Header und H
 Migration `0037_unlisted_note_sharing.sql` stellt bestehende `public`-Arbeitskopien und Schnappschüsse
 auf `unlisted` um, ohne Link, Inhalt oder Autor zu ändern. Sie erhöht betroffene Dokumentrevisionen;
 bisher aktuelle Schnappschüsse bleiben revisionsgleich, bereits veraltete bleiben veraltet.
-Datenbank-Constraints und Form-/Repository-Validierung verbieten neue `public`-Werte. Persönliche Blogs
-(#186) bleiben zurückgestellt.
+Datenbank-Constraints und Form-/Repository-Validierung verbieten neue `public`-Werte.
+
+Persönliche Blogs verwenden einen zweiten, ausdrücklich erzeugten Schnappschuss in `blog_posts`.
+Neue Blogs starten unter `/account/blog` mit eigenen, bewusst für die Veröffentlichung eingegebenen
+Betreiberangaben. Erst eine administrative Freigabe erlaubt öffentliche Blogseiten und Beiträge.
+Ein gesperrtes Konto, eine Sperre des Blogs oder eine noch ausstehende Freigabe liefert auch bei
+direkten Artikelaufrufen 404. Änderungen der öffentlichen Betreiberangaben oder des Namens benötigen
+eine neue Freigabe. Der Blog-Slug bleibt fest. Ein Artikel übernimmt ausschließlich die ausgewählte
+Version einer eigenen Linkfreigabe und explizite Blog-Schlagwörter. Änderungen an Arbeitskopie oder
+Linkfreigabe erscheinen erst nach bewusstem Aktualisieren der Blogfassung. Rücknahme der Linkfreigabe
+oder Papierkorb entfernt den Blogbeitrag per Fremdschlüssel mit. Entfernen aus dem Blog allein erhält
+den Freigabelink. Die Reihenfolge und der Datumsfilter verwenden den ersten Veröffentlichungstag
+im Blog (Europe/Berlin). Jede öffentliche Suche bleibt auf diesen Blog beschränkt. Einzelne
+Freigabelinks werden weder im Archiv noch in einer globalen Beitragsliste angeboten. Die Betriebs-
+und Rechtsentscheidungen stehen in `docs/personal-blogs.md`.
 Freigabe-HTML bleibt `private, no-store`, weil das globale Layout auch für Gäste Cookie-Präferenzen
 enthält. Die cookie-freie Sitemap bleibt öffentlich mit `max-age=0, must-revalidate`.
 Sobald eine Session aufgelöst wurde, erzwingt `hooks.server.ts` abschließend für

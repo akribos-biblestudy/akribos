@@ -119,6 +119,7 @@
 <main class="mx-auto w-full max-w-[96rem] px-4 py-7 sm:px-6 sm:py-10" data-testid="notes-library">
 	<DocumentAreaHeader active="notes">
 		{#snippet actions()}
+			<a href="/account/blog"><Icon name="file-text" class="size-4" />Mein Blog</a>
 			<a href="/notes/import"><Icon name="upload" class="size-4" />{t('action.import')}</a>
 		{/snippet}
 	</DocumentAreaHeader>
