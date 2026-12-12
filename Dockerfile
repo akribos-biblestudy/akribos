@@ -42,7 +42,7 @@ RUN pnpm run build
 RUN pnpm prune --prod
 
 # ---- runtime ----------------------------------------------------------------
-FROM node:24-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime-base
 WORKDIR /app
 
 # CrossWire's own reader handles the compressed zText/zCom module formats; unzip expands uploaded
@@ -101,3 +101,13 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # this changes nothing about how the server receives signals once it is running.
 # Migrations run in the entrypoint rather than at image build time: they need the live database.
 CMD ["sh", "-c", "chown node:node /app/var/uploads /app/var/backups && exec setpriv --reuid=node --regid=node --init-groups sh -c 'node scripts/migrate.ts && exec node build/index.js'"]
+
+# Only the explicit dev target ships the CLI, its TypeScript imports and these two works.
+FROM runtime-base AS dev
+COPY --chown=node:node scripts/import.ts scripts/initialize-dev.ts ./scripts/
+COPY --chown=node:node src/lib ./src/lib
+COPY --chown=node:node data/bibles/GER_LUTH1912.xml data/bibles/GER_ELB1905_STRONG.xml ./data/bibles/
+CMD ["sh", "-c", "chown node:node /app/var/uploads /app/var/backups && exec setpriv --reuid=node --regid=node --init-groups sh -c 'node scripts/initialize-dev.ts && exec node build/index.js'"]
+
+# The default (untargeted) build remains the ordinary production image.
+FROM runtime-base AS runtime

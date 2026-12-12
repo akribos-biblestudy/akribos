@@ -10,6 +10,17 @@ werden. Ausführlichere Hintergrundtexte liegen in `docs/architecture.md`, `docs
 Coolify Compose bietet keine Rolling Updates; die Einzelheiten zu Migrations-/Mehrprozessrisiken,
 Edge-Asset, Health-Probe und Rollback stehen in `docs/operations.md` unter Deploying.
 
+Die isolierte Web-Vorabversion wird nur per manuellem CI-Lauf auf `codex/dev-release` gebaut.
+Nach den regulären Prüfungen erhält das Docker-Ziel `dev` ausschließlich den Tag `dev-<Commit-SHA>`.
+Es erhält weder `latest` noch den Live-Webhook. Die Testdatenbank `akribos_dev` ist getrennt von Live.
+Das Dev-Image prüft vor der Migration den Datenbanknamen und `ORIGIN=https://dev.akribos.de`.
+Nur die Testinstanz darf beim ersten Start die mitgelieferten Testwerke einspielen. Sie verwendet
+eigene Secrets und Volumes, keine Produktionsdaten, keinen externen Mailversand und keine
+geplanten Sicherungen. Auf Dev deaktivieren wir die Suchmaschinenindexierung und beenden nach
+dem HTTP-Shutdown die Timer und den Datenbankpool. Auch veröffentlichte GitHub-Vorabversionen
+sind hier sichtbar. Maßgeblich ist die feste Server-Konfiguration, nie ein Request-Header.
+Keine parallelen Versionswechsel mit aktiven Importen, Sicherungen oder Migrationen.
+
 ## Projekt und Befehle
 
 Akribos ist eine SvelteKit-5-Anwendung (Runes) mit TypeScript, PostgreSQL/Drizzle und einem Node-Adapter.

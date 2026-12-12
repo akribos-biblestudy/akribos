@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { config } from '../config.ts';
 import type { Database } from '../db/client.ts';
 import { newsPosts } from '../db/schema.ts';
 import { logger } from '../logger.ts';
@@ -60,7 +61,11 @@ function github(source: Source, fetcher: typeof fetch) {
 	};
 }
 
-async function loadReleases(source: Source, get: ReturnType<typeof github>) {
+async function loadReleases(
+	source: Source,
+	get: ReturnType<typeof github>,
+	includePrereleases: boolean
+) {
 	const seen = new Set<number>();
 	const posts = [];
 	for (let page = 1; page <= 10; page++) {
@@ -69,7 +74,7 @@ async function loadReleases(source: Source, get: ReturnType<typeof github>) {
 		for (const release of releases) {
 			if (seen.has(release.id)) throw new FeedError('duplicate release');
 			seen.add(release.id);
-			if (release.draft || release.prerelease) continue;
+			if (release.draft || (release.prerelease && !includePrereleases)) continue;
 			if (!release.published_at) throw new FeedError('missing publication date');
 			const tag = release.tag_name;
 			const name = release.name?.trim();
@@ -100,7 +105,9 @@ async function syncSource(db: Database, source: Source, fetcher: typeof fetch) {
 		);
 		if (!lock?.acquired) return;
 		const get = github(source, fetcher);
-		const posts = await loadReleases(source, get);
+		// Dev and production have separate databases. Never take the origin from a request.
+		const includePrereleases = config().ORIGIN === 'https://dev.akribos.de';
+		const posts = await loadReleases(source, get, includePrereleases);
 		const active = and(eq(newsPosts.releaseRepo, source), isNull(newsPosts.withdrawnAt));
 		if (!posts.length) {
 			const [existing] = await tx
@@ -109,14 +116,13 @@ async function syncSource(db: Database, source: Source, fetcher: typeof fetch) {
 				.where(active)
 				.limit(1);
 			if (!existing) return;
-			// A spurious [] must not hide an entire history. Check GitHub's dedicated stable endpoint.
-			const latest = await get('/latest');
-			if (
-				latest.status !== 404 ||
-				!z.object({ message: z.literal('Not Found') }).safeParse(latest.data).success
-			) {
-				throw new FeedError('unconfirmed empty feed');
-			}
+			// Confirm a surprising empty list. GitHub's /latest excludes prereleases.
+			const latest = await get(includePrereleases ? '?per_page=1' : '/latest');
+			const empty = includePrereleases
+				? releasePage.parse(latest.data).length === 0
+				: latest.status === 404 &&
+					z.object({ message: z.literal('Not Found') }).safeParse(latest.data).success;
+			if (!empty) throw new FeedError('unconfirmed empty feed');
 		} else {
 			await tx
 				.insert(newsPosts)

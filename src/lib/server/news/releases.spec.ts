@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { config } from '../config.ts';
+import * as runtime from '../config.ts';
 import { createDb } from '../db/client.ts';
 import { newsPosts, newsReads } from '../db/schema.ts';
 import { logger } from '../logger.ts';
+import { latestWebReleaseTag, newsPage } from './posts.ts';
 import { syncGitHubReleases } from './releases.ts';
 
-const { db, client } = createDb(config().DATABASE_URL, { max: 1 });
+const settings = runtime.config();
+const { db, client } = createDb(settings.DATABASE_URL, { max: 1 });
+const config = vi.spyOn(runtime, 'config');
 const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 beforeAll(async () => {
 	for (const table of ['news_posts', 'news_reads']) {
@@ -17,10 +20,12 @@ beforeAll(async () => {
 	}
 });
 beforeEach(async () => {
+	config.mockReturnValue({ ...settings, ORIGIN: 'https://akribos.de' });
 	await db.execute(sql`truncate pg_temp.news_posts, pg_temp.news_reads`);
 	warn.mockClear();
 });
 afterAll(async () => {
+	config.mockRestore();
 	warn.mockRestore();
 	await client.end();
 });
@@ -37,11 +42,55 @@ const release = {
 	prerelease: false,
 	body: '## Neu\n\n- **Lesen**'
 };
+const preview = {
+	...release,
+	id: 43,
+	name: null,
+	tag_name: 'v0.9.0',
+	published_at: '2026-12-12T08:00:00Z',
+	prerelease: true
+};
 
 async function post(key: string) {
 	const [row] = await db.select().from(newsPosts).where(eq(newsPosts.releaseKey, key));
 	return row;
 }
+
+it.each([
+	['https://dev.akribos.de', true],
+	['https://akribos.de', false],
+	['https://dev.akribos.de.example.org', false],
+	['http://dev.akribos.de', false]
+] as const)(
+	'uses only the configured dev origin for prereleases in news and version (%s)',
+	async (origin, dev) => {
+		config.mockReturnValue({ ...settings, ORIGIN: origin });
+		await syncGitHubReleases(db, async (url) =>
+			Response.json(
+				url === web + first
+					? [release, preview, { ...preview, id: 44, draft: true, published_at: null }]
+					: [{ ...preview, tag_name: 'v1.0.0', published_at: '2026-12-12T09:00:00Z' }]
+			)
+		);
+		const { entries } = await newsPage(db, null, 1, null);
+		expect(entries.map((entry) => entry.releaseTag)).toEqual(
+			dev ? ['v1.0.0', preview.tag_name, release.tag_name] : [release.tag_name]
+		);
+		expect(await latestWebReleaseTag(db)).toBe(dev ? preview.tag_name : release.tag_name);
+		expect(warn).not.toHaveBeenCalled();
+	}
+);
+
+it('confirms an empty dev history against the public list including prereleases', async () => {
+	config.mockReturnValue({ ...settings, ORIGIN: 'https://dev.akribos.de' });
+	await syncGitHubReleases(db, async () => Response.json([preview]));
+	await syncGitHubReleases(db, async (url) =>
+		Response.json(url === web + '?per_page=1' ? [preview] : [])
+	);
+	expect(await latestWebReleaseTag(db)).toBe(preview.tag_name);
+	expect((await post('app:43'))?.withdrawnAt).toBeInstanceOf(Date);
+	expect(warn).toHaveBeenCalledTimes(1);
+});
 
 it('keeps stable IDs and receipts across edits, withdrawal and republication, independently per source', async () => {
 	const manual = { id: randomUUID(), title: 'Neues Video', body: 'Video' };

@@ -44,7 +44,7 @@ export function startBackupScheduler(db: Database): void {
 	timer.unref();
 }
 
-/** Stops the tick. Only needed by tests. */
+/** Stops the tick. Used by tests and the preview shutdown hook. */
 export function stopBackupScheduler(): void {
 	if (timer) clearInterval(timer);
 	timer = undefined;

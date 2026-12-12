@@ -123,13 +123,20 @@ export async function recoverInterrupted(db: Database) {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
+let releaseTimer: ReturnType<typeof setInterval> | undefined;
+export function stopNewsWorker() {
+	clearInterval(timer);
+	clearInterval(releaseTimer);
+	timer = releaseTimer = undefined;
+}
+
 export function startNewsWorker(db: Database) {
 	if (timer) return;
 	// Keep release fetches independent of the newsletter provider and its delivery loop.
 	if (process.env.AKRIBOS_DISABLE_RELEASE_SYNC !== '1') {
 		const sync = () => void syncGitHubReleases(db);
 		sync();
-		setInterval(sync, 30 * 60_000).unref();
+		releaseTimer = setInterval(sync, 30 * 60_000).unref();
 	}
 	let running = false;
 	let nextRecovery = 0;
