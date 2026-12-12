@@ -92,7 +92,7 @@ export async function deliverBatch(db: Database, previous: string | null, limit:
 		.where(eq(newsletterDeliveries.status, 'pending'))
 		.orderBy(newsletterDeliveries.postId);
 	const ids = pending.map((post) => post.id);
-	const first = previous ? ids.findIndex((id) => id > previous) : 0;
+	const first = ids.findIndex((id) => previous === null || id > previous);
 	const rotation = first > 0 ? [...ids.slice(first), ...ids.slice(0, first)] : ids;
 	let delivered = 0;
 	while (delivered < limit && rotation.length) {
