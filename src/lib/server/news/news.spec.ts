@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { config } from '../config.ts';
 import { createDb } from '../db/client.ts';
 import { newsPosts, newsletterDeliveries, users } from '../db/schema.ts';
 import { MailRejectedError, setMailer } from '../mail/index.ts';
-import { deliverNext, queueNewsletter, retryRejected } from './delivery.ts';
+import {
+	deliverBatch,
+	deliverNext,
+	queueNewsletter,
+	recoverInterrupted,
+	retryRejected
+} from './delivery.ts';
 import {
 	markNewsRead,
 	newsPage,
@@ -30,6 +36,11 @@ beforeAll(async () => {
 		);
 	}
 	setMailer({ send });
+});
+beforeEach(async () => {
+	await db.execute(sql`truncate pg_temp.users, pg_temp.news_posts, pg_temp.news_reads,
+		pg_temp.newsletter_deliveries, pg_temp.newsletter_subscriptions`);
+	send.mockReset();
 });
 afterAll(async () => {
 	setMailer(undefined);
@@ -78,8 +89,8 @@ it('queues the eligible audience once, rechecks revoked subscriptions and locks,
 		if (to === 'rejected@example.invalid') throw new MailRejectedError();
 		if (to === 'ambiguous@example.invalid') throw new Error('Connection interrupted');
 	});
-	for (let i = 0; i < 5; i++) expect(await deliverNext(db)).toBe(true);
-	expect(await deliverNext(db)).toBe(false);
+	for (let i = 0; i < 5; i++) expect(await deliverNext(db, postId)).toBe(true);
+	expect(await deliverNext(db, postId)).toBe(false);
 	const deliveries = await db.select().from(newsletterDeliveries);
 	expect(Object.fromEntries(deliveries.map((row) => [row.userId, row.status]))).toEqual({
 		[ids.accepted!]: 'sent',
@@ -91,11 +102,11 @@ it('queues the eligible audience once, rechecks revoked subscriptions and locks,
 	expect(send).toHaveBeenCalledTimes(3);
 	await retryRejected(db, postId);
 	send.mockResolvedValue(undefined);
-	expect(await deliverNext(db)).toBe(true);
+	expect(await deliverNext(db, postId)).toBe(true);
 	expect(send).toHaveBeenLastCalledWith(
 		expect.objectContaining({ to: 'rejected@example.invalid' })
 	);
-	expect(await deliverNext(db)).toBe(false);
+	expect(await deliverNext(db, postId)).toBe(false);
 });
 
 it('locates an older entry on its archive page and keeps per-account read receipts through a redeploy', async () => {
@@ -129,4 +140,51 @@ it('locates an older entry on its archive page and keeps per-account read receip
 	const archive = await newsPage(db, firstUser, 1, archiveId);
 	expect(archive.pageNumber).toBe(archive.pageCount);
 	expect(archive.entries).toContainEqual(expect.objectContaining({ id: archiveId, read: false }));
+});
+
+it('alternates campaigns across ticks and leaves interrupted handoffs out of retries', async () => {
+	const [a, b] = [randomUUID(), randomUUID()].sort() as [string, string];
+	for (let i = 0; i < 4; i++) {
+		const userId = randomUUID();
+		await db
+			.insert(users)
+			.values({ id: userId, email: userId + '@example.invalid', emailVerifiedAt: new Date() });
+		await setSubscription(db, userId, true);
+	}
+	await db.insert(newsPosts).values([
+		{ id: a, title: 'A', body: 'A' },
+		{ id: b, title: 'B', body: 'B' }
+	]);
+	await queueNewsletter(db, a);
+	await queueNewsletter(db, b);
+	send.mockClear().mockResolvedValue(undefined);
+	const previous = await deliverBatch(db, null, 1);
+	expect(previous).toBe(a);
+	await deliverBatch(db, previous, 3);
+	expect(send.mock.calls.map(([mail]) => mail.subject)).toEqual(['A', 'B', 'A', 'B']);
+
+	const [candidate, active] = await db
+		.select()
+		.from(newsletterDeliveries)
+		.where(and(eq(newsletterDeliveries.postId, a), eq(newsletterDeliveries.status, 'pending')))
+		.limit(2);
+	for (const [delivery, ago] of [
+		[candidate!, 11],
+		[active!, 1]
+	] as const) {
+		await db
+			.update(newsletterDeliveries)
+			.set({ status: 'sending', updatedAt: new Date(Date.now() - ago * 60_000) })
+			.where(
+				and(eq(newsletterDeliveries.userId, delivery.userId), eq(newsletterDeliveries.postId, a))
+			);
+	}
+	await recoverInterrupted(db);
+	await retryRejected(db, a);
+	const statuses = await db
+		.select()
+		.from(newsletterDeliveries)
+		.where(eq(newsletterDeliveries.postId, a));
+	expect(statuses.find((row) => row.userId === candidate!.userId)?.status).toBe('uncertain');
+	expect(statuses.find((row) => row.userId === active!.userId)?.status).toBe('sending');
 });

@@ -348,6 +348,7 @@ Veröffentlichen löst keine E-Mail aus. Eine gesonderte Versandaktion stellt je
 aktive, bestätigte Abonnenten in eine dauerhafte Warteschlange. Bestehende und neue Konten
 beginnen ohne Newsletter. Ein Abmeldelink betrifft genau ein Abonnement und wird erst per POST
 wirksam. Eine neue Anmeldung macht frühere Abmeldelinks und Versandaufträge unwirksam.
+Der Worker bedient gleichzeitig wartende Newsletter reihum, auch über Batchgrenzen hinweg.
 Vor Übergabe an Brevo prüft der Worker Kontosperre, Bestätigung und Abonnement erneut. Nach einem
 unklaren Übertragungsergebnis erfolgt kein automatischer Zweitversand.
 

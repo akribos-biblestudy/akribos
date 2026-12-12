@@ -185,8 +185,8 @@ a separate announcement, open **Verwaltung → Neuigkeiten**, enter the title an
 The published entry shows its content and the number of subscribed active accounts with verified
 addresses. Select the confirmation and **Versand starten** to queue this entry once. Refresh the
 admin page to inspect delivery counts. Brevo acceptance does not confirm inbox receipt. The worker
-resumes pending deliveries after restarts, checks subscription and account status before submission
-and skips withdrawn subscriptions. An in-flight message may arrive after an unsubscribe. Definite
+resumes pending deliveries after restarts, rotates among campaigns and checks subscription and
+account status before each submission. It skips withdrawn subscriptions. An in-flight message may arrive after an unsubscribe. Definite
 rejections can be retried from the admin page. For an ambiguous response or interrupted submission,
 inspect Brevo's delivery history before considering any manual follow-up. No automatic resend occurs.
 For isolated testing use a local database, leave `BREVO_API_KEY` unset and specify an explicit

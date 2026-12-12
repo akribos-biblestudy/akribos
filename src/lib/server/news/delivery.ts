@@ -36,11 +36,11 @@ export async function retryRejected(db: Database, postId: string) {
 }
 
 /** Commit the claim before contacting the provider: a crash after acceptance must not resend. */
-export async function deliverNext(db: Database) {
+export async function deliverNext(db: Database, postId: string) {
 	const [job] = await db.execute<{ post_id: string; user_id: string }>(sql`
 		update newsletter_deliveries set status = 'sending', updated_at = now()
 		where (post_id, user_id) = (
-			select post_id, user_id from newsletter_deliveries where status = 'pending'
+			select post_id, user_id from newsletter_deliveries where post_id = ${postId} and status = 'pending'
 			order by updated_at, post_id, user_id limit 1 for update skip locked
 		) returning post_id, user_id
 	`);
@@ -84,12 +84,42 @@ export async function deliverNext(db: Database) {
 	return true;
 }
 
+/** Rotate among campaigns even when more campaigns are pending than fit into one tick. */
+export async function deliverBatch(db: Database, previous: string | null, limit: number) {
+	const pending = await db
+		.selectDistinct({ id: newsletterDeliveries.postId })
+		.from(newsletterDeliveries)
+		.where(eq(newsletterDeliveries.status, 'pending'))
+		.orderBy(newsletterDeliveries.postId);
+	const ids = pending.map((post) => post.id);
+	const first = previous ? ids.findIndex((id) => id > previous) : 0;
+	const rotation = first > 0 ? [...ids.slice(first), ...ids.slice(0, first)] : ids;
+	let delivered = 0;
+	while (delivered < limit && rotation.length) {
+		const id = rotation.shift()!;
+		if (await deliverNext(db, id)) {
+			rotation.push(id);
+			previous = id;
+			delivered++;
+		}
+	}
+	return previous;
+}
+
+export async function recoverInterrupted(db: Database) {
+	await db.execute(sql`
+		update newsletter_deliveries set status = 'uncertain', updated_at = now()
+		where status = 'sending' and updated_at < now() - interval '10 minutes'
+	`);
+}
+
 let timer: ReturnType<typeof setInterval> | undefined;
 export function startNewsWorker(db: Database) {
 	if (timer) return;
 	let running = false;
 	let installed = false;
 	let nextRecovery = 0;
+	let previous: string | null = null;
 	async function tick() {
 		if (running) return;
 		running = true;
@@ -100,15 +130,10 @@ export function startNewsWorker(db: Database) {
 			}
 			if (!newsletterTransportAvailable()) return;
 			if (Date.now() >= nextRecovery) {
-				await db.execute(sql`
-					update newsletter_deliveries set status = 'uncertain', updated_at = now()
-					where status = 'sending' and updated_at < now() - interval '10 minutes'
-				`);
+				await recoverInterrupted(db);
 				nextRecovery = Date.now() + 300_000;
 			}
-			for (let i = 0; i < 20; i++) {
-				if (!(await deliverNext(db))) break;
-			}
+			previous = await deliverBatch(db, previous, 20);
 		} catch {
 			logger.warn('news worker tick failed');
 		} finally {
