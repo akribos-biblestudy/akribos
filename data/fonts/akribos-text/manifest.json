@@ -1,109 +1,83 @@
 {
   "family": "Akribos Text",
-  "version": "1.000",
-  "source": {
-    "url": "https://github.com/silnrsi/font-gentium/releases/download/v7.000/GentiumBook-7.000.zip",
-    "sha256": "fa4e35bcea62dd68befabf4bb7c2765aacd2691f51ec8ae008f5f913ef49f419"
+  "version": "2.000",
+  "sources": {
+    "roman": {
+      "url": "https://raw.githubusercontent.com/adobe-fonts/source-serif/4.005R/VAR/SourceSerif4Variable-Roman.ttf",
+      "sha256": "14d360ee1b76655da9276628b229e11671bc1f5d1083636144db6677d452cf55"
+    },
+    "italic": {
+      "url": "https://raw.githubusercontent.com/adobe-fonts/source-serif/4.005R/VAR/SourceSerif4Variable-Italic.ttf",
+      "sha256": "6a059a64838978d54e8fab71ed86b0d82e948c0e12b2664d0c15166326dcff82"
+    },
+    "gentium": {
+      "url": "https://github.com/silnrsi/font-gentium/releases/download/v7.000/GentiumBook-7.000.zip",
+      "sha256": "fa4e35bcea62dd68befabf4bb7c2765aacd2691f51ec8ae008f5f913ef49f419"
+    }
   },
+  "licenseSha256": "7a15da65274735943aed50eb9b99fb2e368aaead7aca9cabe0568f581cd2fdff",
+  "unitsPerEm": 2048,
+  "opticalSize": 18,
   "files": {
     "akribos-text-regular.woff2": {
-      "sha256": "7aeed4827e4ae619ce3a9d2f647a704d0617bff4752a10076c26fb54d88920a2",
-      "bytes": 143708,
-      "codepoints": 1700,
-      "glyphs": 2462,
+      "sha256": "ce2184b0df6ce42ccf2ece1903d3678a017c5e067002743ed1e21161e946c69a",
+      "bytes": 149192,
+      "gentiumScaledEm": 2155,
+      "codepoints": 1879,
+      "glyphs": 2905,
       "nfc_nfd_samples": 5,
       "weight": 400,
-      "italic": false,
-      "outline_roots": [
-        "c",
-        "e",
-        "l",
-        "lcaron",
-        "lslash"
-      ],
-      "outline_glyphs": 80,
-      "spacing_glyphs": 34
+      "italic": false
     },
     "akribos-text-italic.woff2": {
-      "sha256": "5a1b67404b2ca46dd99302cd0f78061553aa73ffa614505d1fc997b2b05529a1",
-      "bytes": 157160,
-      "codepoints": 1700,
-      "glyphs": 2467,
+      "sha256": "b1ce351cae42c3da9dc7bde4c0602ca16d1364861953a167c745c729b732042c",
+      "bytes": 144116,
+      "gentiumScaledEm": 2210,
+      "codepoints": 1879,
+      "glyphs": 2570,
       "nfc_nfd_samples": 5,
       "weight": 400,
-      "italic": true,
-      "outline_roots": [
-        "c",
-        "e"
-      ],
-      "outline_glyphs": 62,
-      "spacing_glyphs": 16
+      "italic": true
     },
     "akribos-text-semibold.woff2": {
-      "sha256": "9aa5753982fc14138e84139b7204167378f974234dce79cdefdfd74a2824aa79",
-      "bytes": 145612,
-      "codepoints": 1700,
-      "glyphs": 2462,
+      "sha256": "db6daa3bf8336641f645c7505e30c3adc911212726feb413bd3359239daf7073",
+      "bytes": 154004,
+      "gentiumScaledEm": 2176,
+      "codepoints": 1879,
+      "glyphs": 2905,
       "nfc_nfd_samples": 5,
       "weight": 600,
-      "italic": false,
-      "outline_roots": [
-        "c",
-        "e",
-        "l",
-        "lcaron",
-        "lslash"
-      ],
-      "outline_glyphs": 80,
-      "spacing_glyphs": 34
+      "italic": false
     },
     "akribos-text-semibold-italic.woff2": {
-      "sha256": "387daf7ef343c8a90d49c4c06264ba893f5271863d58132a17e5e4f6ffb2b578",
-      "bytes": 159224,
-      "codepoints": 1700,
-      "glyphs": 2467,
+      "sha256": "f2527818c2d6cd99fab26125f74630a472c56b3b0d34b376f341bbef4ba690fd",
+      "bytes": 148140,
+      "gentiumScaledEm": 2236,
+      "codepoints": 1879,
+      "glyphs": 2570,
       "nfc_nfd_samples": 5,
       "weight": 600,
-      "italic": true,
-      "outline_roots": [
-        "c",
-        "e"
-      ],
-      "outline_glyphs": 62,
-      "spacing_glyphs": 16
+      "italic": true
     },
     "akribos-text-bold.woff2": {
-      "sha256": "ed2bed5e1ef7f3da63df237f4b5e99ae50944a1774845e02dabeb2d937fc4e9b",
-      "bytes": 141060,
-      "codepoints": 1700,
-      "glyphs": 2462,
+      "sha256": "1c0642feb3af9399b9dff796f94ab7a89aef34ff0df8dc87e7c263538167e716",
+      "bytes": 152712,
+      "gentiumScaledEm": 2202,
+      "codepoints": 1879,
+      "glyphs": 2905,
       "nfc_nfd_samples": 5,
       "weight": 700,
-      "italic": false,
-      "outline_roots": [
-        "c",
-        "e",
-        "l",
-        "lcaron",
-        "lslash"
-      ],
-      "outline_glyphs": 80,
-      "spacing_glyphs": 34
+      "italic": false
     },
     "akribos-text-bold-italic.woff2": {
-      "sha256": "617168c9801ab638aa06b306896a3a81af00e4a706c7f7d4739a966f80583b69",
-      "bytes": 154464,
-      "codepoints": 1700,
-      "glyphs": 2467,
+      "sha256": "53792fa85bff1b09847b98822693634e416cedd2d35f9ec4e17071fa60312d36",
+      "bytes": 146348,
+      "gentiumScaledEm": 2258,
+      "codepoints": 1879,
+      "glyphs": 2570,
       "nfc_nfd_samples": 5,
       "weight": 700,
-      "italic": true,
-      "outline_roots": [
-        "c",
-        "e"
-      ],
-      "outline_glyphs": 62,
-      "spacing_glyphs": 16
+      "italic": true
     }
   }
 }

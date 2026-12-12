@@ -132,7 +132,11 @@ versions must remain under the AGPLv3 and provide corresponding source code. If 
 version as a network service, its users must be offered the corresponding source code as well.
 Previously published versions retain their original licences.
 
+The reading fonts use the SIL Open Font License 1.1. [Akribos Text](docs/typography.md)
+combines Source Serif 4 with Gentium Book. See the [combined copyright and licence notice](data/fonts/akribos-text/OFL.txt)
+and the [separate notice for Noto Sans Hebrew](data/fonts/pdf/OFL-Noto-Sans-Hebrew.txt).
+
 Bible translations and reference works each carry their own licence, recorded per resource and
-displayed in the reader. This repository contains only material believed to be in the public domain;
+displayed in the reader. Bundled Bible translations are believed to be in the public domain.
 Schlachter 2000 and the Neue Genfer Übersetzung are supported by the importer but not distributed
 here.

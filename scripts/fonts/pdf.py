@@ -104,6 +104,9 @@ def generate() -> dict[str, bytes]:
     if actual != VERSIONS:
         raise ValueError(f"Use scripts/fonts/requirements.txt; found {actual}")
     source_manifest = json.loads((ROOT / "data/fonts/akribos-text/manifest.json").read_text())
+    notice = (ROOT / "data/fonts/akribos-text/OFL.txt").read_bytes()
+    if digest(notice) != source_manifest["licenseSha256"]:
+        raise ValueError("Akribos Text license differs from the web font build")
     files, manifest = {}, {"conversion": "WOFF2 to sfnt; no font edits", "tools": VERSIONS,
                            "fontsourceNotoSansHebrew": "5.3.0", "files": {}}
     package = ROOT / "node_modules/@fontsource/noto-sans-hebrew"
@@ -116,7 +119,12 @@ def generate() -> dict[str, bytes]:
     for source, sha, weight, italic in sources:
         name = source.with_suffix(".ttf").name
         files[name], manifest["files"][name] = convert(source, sha, weight, italic)
-    files["OFL-Akribos-Text.txt"] = (ROOT / "data/fonts/akribos-text/OFL.txt").read_bytes()
+        if name.startswith("akribos-text-"):
+            names = TTFont(io.BytesIO(files[name]))["name"]
+            if (names.getDebugName(13) != notice.decode()
+                    or names.getDebugName(5) != "Version " + source_manifest["version"]):
+                raise ValueError(f"Stale Akribos Text version or license in {name}")
+    files["OFL-Akribos-Text.txt"] = notice
     files["OFL-Noto-Sans-Hebrew.txt"] = (package / "LICENSE").read_bytes()
     files["manifest.json"] = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
     return files
