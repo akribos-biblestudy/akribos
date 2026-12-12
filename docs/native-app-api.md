@@ -335,3 +335,16 @@ Kataloge und Fehlerantworten enthalten ihn nicht.
 `GET /api/app/offline/v2/lexicons` liefert `{version: 2, owner, resources}` für aktuell lesbare, ausdrücklich offline freigegebene Lexika. `GET /api/app/offline/v2/lexicons/{id}` liefert `{version: 2, owner, resource, entries}`. Jeder Artikel enthält `strong`, `language`, `lemma`, `transliteration`, `pronunciation`, `definitionHtml`, `derivationHtml`, `kjvDefinitionHtml`, `germanTranslation` und `seeAlso`. Die Einträge sind nach Strong-ID sortiert. `owner` ist die aktuelle Konto-ID oder `null` für Gäste.
 
 Diese eigenen Endpunkte sind opt-in und verändern die Version-1-Antworten nicht. Sie prüfen denselben App-Header, aktuellen Reader-Grant und die explizite Offline-Freigabe; Antworten sind `private, no-store`. Das Paket ist auf 32 MiB begrenzt; Rechteentzug ergibt 404, zu große Pakete 413. Paketabrufe teilen das Limit von 30 pro IP und Minute mit Version 1; bei 429 nennt `Retry-After` die Wartezeit. Die Prüfung von Konto, Ursprung und Widerruf sowie die verschlüsselte Speicherung bleiben Aufgabe der App. Eine offlinefähige Suche, Wortverknüpfung oder Statistik wird damit nicht zugesagt.
+
+## Neuigkeiten
+
+Bootstrap und Layout liefern `unreadNews` mit `id` und `title` des neuesten ungelesenen
+Beitrags oder `null`. Der Navigationseintrag `news` steht angemeldeten Konten zur Verfügung.
+Die App-Seite `/news` liefert `entries` in absteigender Veröffentlichungsreihenfolge
+(`id`, `title`, `body` als Klartext, `publishedAt` als ISO-Zeit, `read`), `newsletterSubscribed`
+sowie `pageNumber` und `pageCount`. `?page=N` öffnet eine Seite mit bis zu 20 Beiträgen,
+`?entry=UUID` die Archivseite für den angegebenen Beitrag. Die Aktion `read` erwartet
+`id`; `subscription` erwartet `subscribed` mit dem String `true` oder `false`.
+Beide bestätigen Erfolg mit `{ ok: true }`. Web und App teilen den Lesestatus und das
+Abonnement des Kontos. Den öffentlichen Abmeldelink `/newsletter/unsubscribe?token=…`
+öffnet der Browser. Die Administration ist ausschließlich im Web verfügbar.

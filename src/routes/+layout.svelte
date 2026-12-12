@@ -173,7 +173,9 @@
 	const readerWorkspace = $derived(page.data.workspace as ReaderWorkspace | undefined);
 
 	const standalonePage = $derived(
-		page.url.pathname === '/about' || (page.url.pathname === '/' && !data.user)
+		page.url.pathname === '/about' ||
+			page.url.pathname === '/newsletter/unsubscribe' ||
+			(page.url.pathname === '/' && !data.user)
 	);
 </script>
 
@@ -205,6 +207,7 @@
 	>
 		<SiteHeader
 			savedWorkspaces={data.savedWorkspaces}
+			unreadNews={data.unreadNews}
 			user={data?.user ?? null}
 			readerPreferences={reader && readerWorkspace
 				? { fontScale: data.readerFontScale, layout: readerWorkspace.layout }

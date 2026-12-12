@@ -30,6 +30,7 @@ const mock = vi.hoisted(() => ({
 	update: vi.fn(),
 	font: vi.fn()
 }));
+vi.mock('../news/posts', () => ({ newestUnread: async () => null }));
 vi.mock('../db', () => ({ getDb: () => ({}) }));
 vi.mock('../repositories/resources', () => ({
 	listReaderResources: mock.resources,
