@@ -208,6 +208,13 @@ test('only the latest release or notice is unread across the web and native hist
 		await page.goto('/Joh3,16');
 		const badge = page.getByRole('link', { name: /Änderungshistorie öffnen/ });
 		await expect(badge).toHaveText('v3.2.1');
+		for (const width of [1280, 360]) {
+			await page.setViewportSize({ width, height: 800 });
+			const box = await badge.boundingBox();
+			expect(box?.x).toBeLessThan(32);
+			expect(box?.x).toBeGreaterThanOrEqual(0);
+			expect(box?.y).toBeGreaterThan(740);
+		}
 		await expect(badge).toHaveAccessibleName(/ungelesene Neuigkeiten/);
 		await expect(badge.locator('i')).toBeVisible();
 		await expect(page.locator('header a[href^="/news"]')).toHaveCount(0);
