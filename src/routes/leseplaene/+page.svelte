@@ -30,6 +30,8 @@
 	);
 	const library = $derived(planLibrary(data.user?.id ?? null));
 	const plans = $derived($library.plans);
+	const syncStatus = $derived(library.status);
+	const guests = $derived(library.guestCount);
 	const active = $derived(plans.find((plan) => plan.id === $library.active) ?? plans[0]);
 	const schedule = $derived(active ? portions(active) : []);
 	const selectedIndex = $derived(active?.selected ?? 0);
@@ -46,8 +48,8 @@
 	let imported = $state<PlanSpec | null>(null);
 	let sharing = $state(false);
 	let copied = $state(false);
-	let pageIndex = $state(0);
 	const pageSize = 8;
+	let pageIndex = $derived(Math.floor(selectedIndex / pageSize));
 	const startIndex = $derived(pageIndex * pageSize);
 
 	onMount(() => {
@@ -78,7 +80,16 @@
 		return planReaderLink(chapters[first]!, data.workspace, data.readerResources, returnTo);
 	}
 	function removePlan(plan: Plan) {
-		if (!confirm('„' + plan.name + '“ und den zugehörigen Leseverlauf entfernen?')) return;
+		if (
+			!confirm(
+				'„' +
+					plan.name +
+					'“ und den zugehörigen Leseverlauf' +
+					(data.user ? ' auf allen Geräten' : '') +
+					' entfernen?'
+			)
+		)
+			return;
 		library.remove(plan.id);
 		show('plans');
 	}
@@ -115,6 +126,19 @@
 			<Icon name="calendar" class="size-4" /> Verlauf
 		</button>
 	</nav>
+
+	{#if data.user && $guests > 0}
+		<div class="between panel">
+			<p>In diesem Browser gibt es Lesepläne aus dem Gastmodus.</p>
+			<Button
+				type="button"
+				size="sm"
+				onclick={() => {
+					if (confirm('Gastpläne samt Verlauf in dein Konto verschieben?')) library.takeGuest();
+				}}>Gastpläne übernehmen</Button
+			>
+		</div>
+	{/if}
 
 	{#if view === 'history'}
 		<ReadingHistory {plans} {readerHref} undo={library.mark} />
@@ -277,9 +301,20 @@
 			</aside>
 		</div>
 	{/if}
-	<p class="local">
-		<Icon name="lock" class="size-3.5" />Diese Vorschau speichert deine Pläne und deinen Verlauf in
-		diesem Browser.
+	<p class="local" role="status">
+		<Icon name="lock" class="size-3.5" />
+		{#if !data.user}Als Gast speicherst du deine Pläne nur in diesem Browser.
+		{:else if $syncStatus === 'offline'}Abgleich ausstehend. Deine Änderungen bleiben in diesem
+			Browser gespeichert.
+		{:else if $syncStatus === 'memory'}Der Browser kann deine Änderungen nicht dauerhaft speichern.
+		{:else if $syncStatus === 'pending'}Lesepläne werden abgeglichen …
+		{:else}Pläne und Fortschritt sind mit deinem Konto synchronisiert.
+		{/if}
+		{#if data.user && $syncStatus !== 'pending'}
+			<button type="button" class="text-link" onclick={() => library.refresh()}
+				>Jetzt abgleichen</button
+			>
+		{/if}
 	</p>
 </main>
 

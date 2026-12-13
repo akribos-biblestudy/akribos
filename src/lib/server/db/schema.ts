@@ -19,6 +19,7 @@
 import type { LexiconTranslation } from '../../bible/lexicon.ts';
 
 import { sql } from 'drizzle-orm';
+import type { Library as ReadingPlanLibrary } from '../../reading-plans/sync.ts';
 import type { SavedWorkspaceSnapshot } from '../../reader/saved-workspaces.ts';
 import {
 	bigint,
@@ -399,6 +400,16 @@ export const newsPosts = pgTable(
 	},
 	(table) => [index('news_posts_published_idx').on(table.publishedAt, table.id)]
 );
+
+export const readingPlanLibraries = pgTable('reading_plan_libraries', {
+	userId: uuid('user_id')
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	revision: integer('revision').notNull(),
+	library: jsonb('library').$type<ReadingPlanLibrary>().notNull(),
+	// Highest committed operation number per installation, never exposed to other devices.
+	offsets: jsonb('offsets').$type<Record<string, number>>().notNull()
+});
 
 export const newsReads = pgTable(
 	'news_reads',

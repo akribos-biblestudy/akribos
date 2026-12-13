@@ -452,10 +452,18 @@ angezeigte Konto. Lösche Konto, Sitzungen und zugehörige Daten transaktional u
 E-Mail-Sperre wie beim Anmelden. Für die Selbstlöschung eines Administrators muss ein weiteres
 aktives Administratorkonto vorhanden sein.
 
-## Lokale Web-Konzeptprobe für Lesepläne
+## Lesepläne und gemeinsamer Lesefortschritt
 
-Im Review-Worktree führt das Kontomenü zu `/leseplaene`. Pläne und Fortschritt gehören zum
-jeweiligen Browserprofil. Gast und jedes angemeldete Konto haben eigene Speicherbereiche.
+Unter `/leseplaene` und in der Leseansicht verwenden Web und App dasselbe Konto. Der private
+Endpunkt `POST /api/reading-plans` verarbeitet nur die aktive Sitzung und den passenden
+Kontokontext. Gastpläne bleiben lokal bis zur ausdrücklichen Übernahme. Ältere Kontopläne werden
+beim ersten Öffnen automatisch übernommen. Cache und ausstehende Aktionen gehören immer zum
+jeweiligen Konto. Bestätigte Aktionen werden auch nach verlorener Antwort nicht erneut ausgeführt.
+Abschnittsindizes sind nullbasiert. Die App rechnet lokale Kalendertage in diese Indizes um.
+Niemals den kompletten Stand eines Gerätes über den eines anderen schreiben. Die Web Locks im
+Browser schützen nur die kurzen lokalen Aktualisierungen. Das Protokoll und seine Grenzen stehen
+in `docs/native-app-api.md`. Die Tabelle `reading_plan_libraries` wird mit dem Konto gelöscht.
+
 Ein Tagesabschnitt öffnet sich bevorzugt im aktiven Bibel-Tab der fokussierten Kachel und
 übernimmt die bestehende Übersetzung, Kachelanordnung und Tabgruppen. Fehlt dort eine Bibel,
 nutzt der Reader einen vorhandenen Bibel-Tab, bevor er einen neuen öffnet.

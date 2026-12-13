@@ -117,6 +117,18 @@
 	</section>
 
 	<section class="mb-8">
+		<h2 class="mb-2 text-lg font-semibold">Lesepläne in Web und App</h2>
+		<p class="text-stone-700 dark:text-stone-300">
+			Angemeldet speicherst du deine Lesepläne einschließlich Name, Kapitelauswahl, Zeitplan,
+			Lesefortschritt und Lesezeitpunkten in deinem Konto. Damit deine Geräte Änderungen abgleichen
+			können, speichern wir auch eine zufällige Kennung je lokalem Planspeicher und den Stand der
+			Übertragung. Beim ersten Abgleich übernehmen wir bereits unter diesem Konto gespeicherte
+			Pläne. Eine lokale Kopie bleibt im Browser oder im geschützten Speicher der App. Gastpläne
+			bleiben lokal, bis du sie ausdrücklich in dein Konto übernimmst.
+		</p>
+	</section>
+
+	<section class="mb-8">
 		<h2 class="mb-2 text-lg font-semibold">Schutz vor missbräuchlichen Anmeldeversuchen</h2>
 		<p class="text-stone-700 dark:text-stone-300">
 			Bei Anmeldungen und Passwort-Zurücksetzungen werden die eingegebene E-Mail-Adresse und die
