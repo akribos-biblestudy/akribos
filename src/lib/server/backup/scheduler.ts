@@ -9,6 +9,7 @@
  * late for the hourly preset.
  */
 
+import { trackBackground } from '../background.ts';
 import type { Database } from '../db/client.ts';
 import { logger } from '../logger.ts';
 import { isDue, lastSlotAt } from './schedule.ts';
@@ -41,11 +42,11 @@ export async function tick(db: Database, now: Date = new Date()): Promise<void> 
 export function startBackupScheduler(db: Database): void {
 	// A restored production backup can carry an enabled S3 schedule into the preview.
 	if (timer || process.env.ORIGIN === 'https://dev.akribos.de') return;
-	timer = setInterval(() => void tick(db), TICK_INTERVAL_MS);
+	timer = setInterval(() => trackBackground(tick(db)), TICK_INTERVAL_MS);
 	timer.unref();
 }
 
-/** Stops the tick. Used by tests and the preview shutdown hook. */
+/** Stops the tick. Used by tests and the shutdown hook. */
 export function stopBackupScheduler(): void {
 	if (timer) clearInterval(timer);
 	timer = undefined;

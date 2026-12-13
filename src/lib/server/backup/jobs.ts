@@ -6,6 +6,7 @@
  * restarts is marked failed on the next boot (`failInterruptedBackupJobs`) rather than resumed.
  */
 
+import { trackBackground } from '../background.ts';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, open, readdir, rm, stat, copyFile } from 'node:fs/promises';
@@ -314,7 +315,7 @@ export async function runScheduledBackup(
 		trigger: options.trigger,
 		createdBy: options.createdBy ?? null
 	});
-	void executeScheduledBackup(db, job.id);
+	trackBackground(executeScheduledBackup(db, job.id));
 	return job;
 }
 
@@ -407,7 +408,9 @@ export async function runRestore(
 		trigger: 'manual',
 		createdBy: options.createdBy
 	});
-	void executeRestore(db, { safetyJobId: safetyJob.id, jobId: job.id, path: options.path });
+	trackBackground(
+		executeRestore(db, { safetyJobId: safetyJob.id, jobId: job.id, path: options.path })
+	);
 	return { safetyJob, job };
 }
 

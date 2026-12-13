@@ -41,10 +41,12 @@ Das Dev-Image prüft vor der Migration den Datenbanknamen und `ORIGIN=https://de
 Nur die Testinstanz darf beim ersten Start die mitgelieferten Testwerke einspielen. Sie verwendet
 eigene Secrets und Volumes, keine Produktionsdaten, keinen externen Mailversand und keine
 geplanten Sicherungen. Bei dieser Dev-Origin startet der Backup-Scheduler auch bei aktivem
-Zeitplan in der Datenbank nicht. Auf Dev deaktivieren wir die Suchmaschinenindexierung und beenden nach
-dem HTTP-Shutdown die Timer und den Datenbankpool. Auch veröffentlichte GitHub-Vorabversionen
-sind hier sichtbar. Maßgeblich ist die feste Server-Konfiguration, nie ein Request-Header.
+Zeitplan in der Datenbank nicht. Auf Dev deaktivieren wir die Suchmaschinenindexierung. Auch veröffentlichte
+GitHub-Vorabversionen sind hier sichtbar. Maßgeblich ist die feste Server-Konfiguration, nie ein Request-Header.
 Keine parallelen Versionswechsel mit aktiven Importen, Sicherungen oder Migrationen.
+Live und Dev stoppen nach dem HTTP-Shutdown die Timer und warten auf registrierte Hintergrundarbeit,
+bevor der Datenbankpool schließt. Vom Request losgelöste Jobs mit Datenbankzugriff müssen mit
+`trackBackground` erfasst werden. Das gilt auch für Arbeit, die ein laufender Timer noch startet.
 
 ## Projekt und Befehle
 

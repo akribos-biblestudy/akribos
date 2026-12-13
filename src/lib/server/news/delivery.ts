@@ -1,3 +1,4 @@
+import { trackBackground } from '../background.ts';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { config } from '../config.ts';
 import { newsletterMail } from '../../mail/newsletter.ts';
@@ -134,7 +135,7 @@ export function startNewsWorker(db: Database) {
 	if (timer) return;
 	// Keep release fetches independent of the newsletter provider and its delivery loop.
 	if (process.env.AKRIBOS_DISABLE_RELEASE_SYNC !== '1') {
-		const sync = () => void syncGitHubReleases(db);
+		const sync = () => trackBackground(syncGitHubReleases(db));
 		sync();
 		releaseTimer = setInterval(sync, 30 * 60_000).unref();
 	}
@@ -157,7 +158,7 @@ export function startNewsWorker(db: Database) {
 			running = false;
 		}
 	}
-	void tick();
-	timer = setInterval(() => void tick(), 10_000);
+	trackBackground(tick());
+	timer = setInterval(() => trackBackground(tick()), 10_000);
 	timer.unref();
 }
