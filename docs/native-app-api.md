@@ -355,3 +355,25 @@ Abonnement des Kontos. Den öffentlichen Abmeldelink `/newsletter/unsubscribe?to
 GitHub-Einträge enthalten den Quelltext der Release-Notes und die Quelle `web` oder `app`.
 Für redaktionelle Hinweise sind beide Release-Felder `null`. Der öffentliche Lesezugriff
 auf Release-Notes gilt nur für den Browser.
+
+## Lesepläne und Lesefortschritt
+
+`POST /api/reading-plans` verwendet dieselbe Sitzung in Web und App, auch im lokalen Reader-Modus.
+JSON mit passendem Origin und maximal 256 KiB. Der Server prüft `owner` gegen die Sitzungskennung
+des Kontos. Gastpläne bleiben bis zur ausdrücklichen Übernahme lokal. Die Antwort ist privat und
+wird nicht zwischengespeichert.
+
+- `client` ist eine zufällige 32-stellige Hex-Kennung des lokalen Kontospeichers, `after` der
+  letzte bestätigte Zähler ab 0, `revision` die letzte bekannte Kontoversion oder `null`.
+- `changes` enthält bis zu 64 aufeinanderfolgende Aktionen. Ein leeres Array fragt Änderungen ab.
+  `add` enthält einen Plan mit stabiler ID, Angabe von Startdatum ohne Zeitzone, ISO-Wochentagen,
+  Abschnittsindizes in `done` und optionalen UTC-Zeiten in `completedAt`. Bei der Übernahme bisheriger
+  Daten bewahrt `imported` die bestehende Auswahl. Pläne mit gleichem Namen dürfen parallel laufen.
+- `mark` setzt für `id` und `index` einen UTC-Zeitpunkt in `at` oder entfernt ihn mit `null`.
+  Die erste Bestätigung bleibt beim erneuten Abhaken erhalten. `pause` setzt `paused`, `select`
+  wählt einen Plan und optional einen Abschnitt, `remove` löscht den Plan. Aktionen zu inzwischen
+  gelöschten Plänen können sie nicht wiederherstellen.
+- Unter Kontosperre werden nur neue Aktionen verarbeitet. Für dasselbe Feld zählt die letzte
+  neue Aktion. Die Antwort enthält `owner`, `through`, `revision` und bei Änderungen oder Erstanfrage
+  `library` mit `plans` und `active`. Erst nach Bestätigung wird die lokale Warteschlange gekürzt.
+  Der Server begrenzt auf 128 Pläne und 1024 schreibende Installationen pro Konto.

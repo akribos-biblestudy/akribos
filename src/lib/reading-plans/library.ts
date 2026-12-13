@@ -1,8 +1,15 @@
 import { writable } from 'svelte/store';
 import { portionCount, valid, type Plan, type PlanSpec } from './model';
-type Library = { plans: Plan[]; active: string | null };
-const empty = (): Library => ({ plans: [], active: null });
-const temporary = new Map<string, Library>();
+import { applyChange, emptyLibrary, type Change, type Library } from './sync';
+type Local = Library & {
+	sync?: { client: string; after: number; revision: number | null; pending: Change[] };
+};
+const temporary = new Map<string, Local>();
+const keyFor = (owner: string | null) => 'akribos:leseplan-probe:1:' + (owner ?? 'gast');
+const randomId = () =>
+	Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+		n.toString(16).padStart(8, '0')
+	).join('');
 
 function restorePlan(plan: Plan): Plan | null {
 	if (!plan || typeof plan.id !== 'string' || !Array.isArray(plan.done)) return null;
@@ -20,111 +27,237 @@ function restorePlan(plan: Plan): Plan | null {
 	return { ...plan, done, completedAt, selected: inRange(plan.selected) ? plan.selected : 0 };
 }
 
-/** The preview keeps progress on this browser, with independent storage for the guest and each account. */
-export function planLibrary(owner: string | null) {
-	const key = 'akribos:leseplan-probe:1:' + (owner ?? 'gast');
+function read(key: string): Local {
+	if (typeof window === 'undefined') return emptyLibrary();
+	const fallback = temporary.get(key);
+	if (fallback) return fallback;
+	try {
+		const raw = window.localStorage.getItem(key);
+		if (!raw) return emptyLibrary();
+		const data: Local = JSON.parse(raw);
+		const plans = data.plans.map(restorePlan).filter((p) => p !== null);
+		const active = plans.some((p) => p.id === data.active) ? data.active : (plans[0]?.id ?? null);
+		return { plans, active, sync: data.sync };
+	} catch {
+		return emptyLibrary();
+	}
+}
 
-	function read() {
-		if (typeof window === 'undefined') return empty();
-		const fallback = temporary.get(key);
-		if (fallback) return fallback;
+function save(key: string, local: Local) {
+	try {
+		window.localStorage.setItem(key, JSON.stringify(local));
+		temporary.delete(key);
+	} catch {
+		temporary.set(key, local);
+	}
+	window.dispatchEvent(new Event(key));
+}
+
+function imports(library: Library): Change[] {
+	const plans = [...library.plans].sort(
+		(a, b) => Number(b.id === library.active) - Number(a.id === library.active)
+	);
+	return plans.map((plan) => ({ kind: 'add', plan, imported: true }));
+}
+
+// The Reader may display several Bible panes. Share one refresh loop per account.
+const shelves = new Map<string, ReturnType<typeof createShelf>>();
+export function planLibrary(owner: string | null) {
+	if (!owner || typeof window === 'undefined') return createShelf(owner);
+	let shelf = shelves.get(owner);
+	if (!shelf) {
+		shelf = createShelf(owner);
+		shelves.set(owner, shelf);
+	}
+	return shelf;
+}
+
+function createShelf(owner: string | null) {
+	const key = keyFor(owner);
+	const guestKey = keyFor(null);
+	const guestCount = writable(0);
+	const status = writable<'local' | 'pending' | 'synced' | 'offline' | 'memory'>(
+		owner ? 'pending' : 'local'
+	);
+	let mounted = false;
+	let running = false;
+	let requested = false;
+
+	// Serialize short read/modify/write sections across tabs. Never hold a lock
+	// across a network request, so offline edits stay responsive.
+	function locked<T>(fn: () => T): Promise<T> {
+		return owner && mounted && navigator.locks
+			? navigator.locks.request(key, fn)
+			: Promise.resolve(fn());
+	}
+	function initialize() {
+		const local = read(key);
+		if (owner && !local.sync) {
+			local.sync = { client: randomId(), after: 0, revision: null, pending: imports(local) };
+			save(key, local);
+		}
+		return local;
+	}
+
+	async function refresh() {
+		if (!owner || !mounted) return;
+		requested = true;
+		if (running) return;
+		running = true;
 		try {
-			const stored = window.localStorage.getItem(key);
-			if (!stored) return empty();
-			const value = JSON.parse(stored);
-			if (Array.isArray(value.plans)) {
-				const plans = (value.plans as Plan[]).map(restorePlan).filter((plan) => plan !== null);
-				const active = plans.some((p) => p.id === value.active)
-					? value.active
-					: (plans[0]?.id ?? null);
-				return { plans, active };
+			while (requested && mounted) {
+				requested = false;
+				const { sync } = await locked(initialize);
+				if (!sync) return;
+				const { client, after, revision, pending } = sync;
+				// A legacy plan can include the full history of 1,189 chapters.
+				const add = pending.findIndex((c) => c.kind === 'add');
+				const changes = pending.slice(0, add === 0 ? 1 : add > 0 ? Math.min(add, 64) : 64);
+				const response: Response = await fetch('/api/reading-plans', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					cache: 'no-store',
+					redirect: 'error',
+					signal: AbortSignal.timeout(20000),
+					body: JSON.stringify({ owner, client, after, revision, changes })
+				});
+				if (!response.ok) throw new Error('sync');
+				const result: { owner: string; revision: number; through: number; library?: Library } =
+					await response.json();
+				if (
+					result.owner !== owner ||
+					!Number.isSafeInteger(result.revision) ||
+					!Number.isSafeInteger(result.through) ||
+					result.through < after + changes.length
+				)
+					throw new Error('account');
+				await locked(() => {
+					const latest = read(key);
+					const state = latest.sync;
+					if (
+						!state ||
+						state.client !== client ||
+						state.after !== after ||
+						(state.revision ?? -1) > result.revision
+					)
+						return;
+					if (result.library) {
+						if (
+							result.through > after + state.pending.length ||
+							!Array.isArray(result.library.plans)
+						)
+							throw new Error('out of sequence');
+						const rest = state.pending.slice(result.through - after);
+						const library = rest.reduce(applyChange, result.library);
+						save(key, {
+							...library,
+							sync: { client, after: result.through, revision: result.revision, pending: rest }
+						});
+						if (rest.length) requested = true;
+					} else if (changes.length || revision !== result.revision)
+						throw new Error('missing data');
+					status.set(temporary.has(key) ? 'memory' : requested ? 'pending' : 'synced');
+				});
 			}
 		} catch {
-			/* Browsers can deny persistent storage. The current view remains usable. */
+			status.set(temporary.has(key) ? 'memory' : 'offline');
+		} finally {
+			running = false;
 		}
-		return empty();
 	}
-	const value = writable<Library>(empty(), (set) => {
+
+	const value = writable<Library>(emptyLibrary(), (set) => {
 		if (typeof window === 'undefined') return;
-		const sync = () => set(read());
-		const stored = (event: StorageEvent) => {
-			if (event.key === key || event.key === null) sync();
-		};
+		mounted = true;
+		function show() {
+			const { plans, active } = read(key);
+			set({ plans, active });
+			if (owner) guestCount.set(read(guestKey).plans.length);
+		}
+		function stored(event: StorageEvent) {
+			if (event.key === key || event.key === guestKey || event.key === null) show();
+		}
+		function resume() {
+			if (!document.hidden) void refresh();
+		}
 		window.addEventListener('storage', stored);
-		window.addEventListener(key, sync);
-		sync();
+		window.addEventListener(key, show);
+		show();
+		if (!owner)
+			return () => {
+				mounted = false;
+				window.removeEventListener('storage', stored);
+				window.removeEventListener(key, show);
+			};
+		window.addEventListener(guestKey, show);
+		window.addEventListener('online', resume);
+		window.addEventListener('focus', resume);
+		document.addEventListener('visibilitychange', resume);
+		const timer = window.setInterval(resume, 45000);
+		queueMicrotask(resume);
 		return () => {
+			mounted = false;
+			window.clearInterval(timer);
 			window.removeEventListener('storage', stored);
-			window.removeEventListener(key, sync);
+			window.removeEventListener(key, show);
+			window.removeEventListener(guestKey, show);
+			window.removeEventListener('online', resume);
+			window.removeEventListener('focus', resume);
+			document.removeEventListener('visibilitychange', resume);
 		};
 	});
-	function write(fn: (library: Library) => Library) {
-		const memory = fn(read());
-		try {
-			window.localStorage.setItem(key, JSON.stringify(memory));
-			temporary.delete(key);
-		} catch {
-			temporary.set(key, memory);
-		}
-		value.set(memory);
-		window.dispatchEvent(new Event(key));
+
+	function change(edit: (local: Library) => Change[], takeGuest = false) {
+		void locked(() => {
+			const local = initialize();
+			const changes = edit(local);
+			if (!changes.length) return;
+			const library = changes.reduce(applyChange, local);
+			local.sync?.pending.push(...changes);
+			save(key, { ...library, sync: local.sync });
+			if (takeGuest && !temporary.has(key)) save(guestKey, emptyLibrary());
+			if (owner) status.set(temporary.has(key) ? 'memory' : 'pending');
+		}).then(refresh);
 	}
 	return {
 		subscribe: value.subscribe,
+		status,
+		guestCount,
+		refresh,
+		takeGuest() {
+			if (owner) change(() => imports(read(guestKey)), true);
+		},
 		add(spec: PlanSpec) {
 			if (!valid(spec)) return;
 			const plan = {
 				...spec,
 				name: spec.name.trim(),
-				id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
-					n.toString(16).padStart(8, '0')
-				).join(''),
+				id: randomId(),
 				done: [],
 				completedAt: {},
 				selected: 0
 			};
-			write((lib) => ({ plans: [...lib.plans, plan], active: plan.id }));
+			change(() => [{ kind: 'add', plan }]);
 		},
 		select(id: string, index?: number) {
-			write((lib) => ({
-				active: id,
-				plans: lib.plans.map((p) =>
-					p.id !== id || index === undefined ? p : { ...p, selected: index }
-				)
-			}));
+			change((library) =>
+				library.active === id && index === undefined ? [] : [{ kind: 'select', id, index }]
+			);
 		},
 		mark(id: string, index: number) {
-			write((lib) => {
-				const plans = lib.plans.map((plan) => {
-					if (plan.id !== id) return plan;
-					const count = portionCount(plan);
-					if (!Number.isInteger(index) || index < 0 || index >= count) return plan;
-					const done = new Set(plan.done);
-					const completedAt = { ...plan.completedAt };
-					if (done.delete(index)) {
-						delete completedAt[index];
-					} else {
-						done.add(index);
-						completedAt[index] = new Date().toISOString();
-					}
-					let next = 0;
-					while (done.has(next)) next++;
-					return { ...plan, done: [...done], completedAt, selected: next === count ? index : next };
-				});
-				return { ...lib, plans };
+			change(({ plans }) => {
+				const p = plans.find((p) => p.id === id);
+				if (!p || !Number.isInteger(index) || index < 0 || index >= portionCount(p)) return [];
+				return [
+					{ kind: 'mark', id, index, at: p.done.includes(index) ? null : new Date().toISOString() }
+				];
 			});
 		},
 		pause(id: string, paused: boolean) {
-			write((lib) => ({
-				...lib,
-				plans: lib.plans.map((p) => (p.id === id ? { ...p, paused } : p))
-			}));
+			change(() => [{ kind: 'pause', id, paused }]);
 		},
 		remove(id: string) {
-			write((lib) => {
-				const plans = lib.plans.filter((p) => p.id !== id);
-				return { plans, active: lib.active === id ? (plans[0]?.id ?? null) : lib.active };
-			});
+			change(() => [{ kind: 'remove', id }]);
 		}
 	};
 }

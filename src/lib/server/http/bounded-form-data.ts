@@ -18,10 +18,10 @@ export class InvalidFormBodyError extends Error {
  * bounded, reconstructed request. A missing or dishonest Content-Length can therefore never make
  * the platform form parser buffer an unbounded upload.
  */
-export async function readBoundedFormData(
+export async function readBoundedBody(
 	request: Request,
 	maximumBytes: number
-): Promise<FormData> {
+): Promise<Uint8Array<ArrayBuffer>> {
 	if (!Number.isSafeInteger(maximumBytes) || maximumBytes <= 0) {
 		throw new RangeError('maximumBytes must be a positive safe integer.');
 	}
@@ -68,6 +68,15 @@ export async function readBoundedFormData(
 		offset += chunk.byteLength;
 	}
 
+	return body;
+}
+
+export async function readBoundedFormData(
+	request: Request,
+	maximumBytes: number
+): Promise<FormData> {
+	const body = await readBoundedBody(request, maximumBytes);
+	const contentType = request.headers.get('content-type')!;
 	try {
 		return await new Request(request.url, {
 			method: request.method,

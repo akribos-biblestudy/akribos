@@ -393,6 +393,13 @@
       "when": 1797091802557,
       "tag": "0055_verse_highlight_exclusions",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797195637154,
+      "tag": "0056_account_reading_plans",
+      "breakpoints": true
     }
   ]
 }
