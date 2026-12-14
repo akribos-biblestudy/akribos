@@ -15,7 +15,7 @@ export function getDb(): Database {
 	return instance.db;
 }
 
-/** Closes the pool. Used by CLI tools, tests and the preview's graceful shutdown. */
+/** Closes the pool. Used by CLI tools, tests and graceful server shutdown. */
 export async function closeDb(): Promise<void> {
 	await instance?.client.end();
 	instance = undefined;

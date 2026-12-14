@@ -18,7 +18,7 @@
 		position: fixed;
 		z-index: 6;
 		bottom: env(safe-area-inset-bottom, 0px);
-		right: max(0.75rem, env(safe-area-inset-right, 0px));
+		left: max(0.75rem, env(safe-area-inset-left, 0px));
 		display: flex;
 		align-items: end;
 		justify-content: center;

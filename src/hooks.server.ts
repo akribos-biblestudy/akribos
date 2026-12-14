@@ -1,3 +1,4 @@
+import { drainBackground } from '$lib/server/background';
 import { isUuid } from '$lib/server/documents/application';
 import { DEFAULT_PDF_TEMPLATE } from '$lib/notes/pdf-templates';
 import { redirect, type Handle, type ServerInit } from '@sveltejs/kit';
@@ -111,16 +112,16 @@ export const init: ServerInit = async () => {
 	startBackupScheduler(db);
 	const stopApiMaintenance = startApiMaintenance(db);
 	startNewsWorker(db);
-	// The separate preview has no scheduled backups or external delivery. After adapter-node
-	// drains HTTP requests its open database sockets would otherwise hold up container replacement.
-	if (process.env.ORIGIN === 'https://dev.akribos.de') {
-		process.once('sveltekit:shutdown', () => {
-			stopApiMaintenance();
-			stopNewsWorker();
-			stopBackupScheduler();
-			void closeDb().catch(() => logger.warn('Failed to close preview database connections'));
-		});
-	}
+	// adapter-node emits this after draining HTTP. Stop new ticks before waiting
+	// for existing jobs, then release the sockets that otherwise hold Node open.
+	process.once('sveltekit:shutdown', () => {
+		stopApiMaintenance();
+		stopNewsWorker();
+		stopBackupScheduler();
+		void drainBackground()
+			.then(closeDb)
+			.catch(() => logger.warn('Failed to close database connections during shutdown'));
+	});
 };
 
 /**

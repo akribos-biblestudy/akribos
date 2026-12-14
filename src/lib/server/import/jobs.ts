@@ -11,6 +11,7 @@
  * admin sees the truth and can retry.
  */
 
+import { trackBackground } from '../background.ts';
 import { createReadStream } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -64,7 +65,7 @@ export async function queueImport(db: Database, options: QueueOptions): Promise<
 		.returning();
 
 	// Deliberately not awaited: the request returns while the import runs.
-	void execute(db, job!.id, options);
+	trackBackground(execute(db, job!.id, options));
 
 	return job!;
 }

@@ -372,6 +372,12 @@ provide rolling updates for Compose, so its healthcheck does not keep the old co
 deploy may briefly return 502/525 while the container or proxy restarts, whether or not a migration
 is pending. See [Coolify rolling updates](https://coolify.io/docs/applications/deployments/rolling-updates).
 
+On both Live and Dev, after adapter-node drains HTTP requests, the shutdown hook stops new timer
+ticks, waits for tracked work (including jobs spawned by the last tick) and closes the database
+pool. An idle process should exit promptly on SIGTERM. If it reaches the container stop timeout,
+check active jobs and connections before retrying. Keep the pre-deploy gate in place because a
+long-running backup or import may exceed the stop timeout.
+
 Do not simply run two app versions at once: startup housekeeping, interrupted import/backup recovery,
 schedulers and migrations currently assume a single app process. A safe rolling deployment needs
 coordinated background jobs, compatible expand/contract migrations, startup readiness and graceful

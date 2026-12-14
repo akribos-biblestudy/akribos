@@ -1,3 +1,4 @@
+import { trackBackground } from '../background.ts';
 import type { Database } from '../db/client.ts';
 import { logger } from '../logger.ts';
 import { API_REQUEST_PRUNE_BATCH_SIZE, pruneApiRequests } from './rate-limit.ts';
@@ -21,8 +22,8 @@ export function startApiMaintenance(db: Database): () => void {
 			running = false;
 		}
 	};
-	void tick();
-	const timer = setInterval(() => void tick(), 60_000);
+	trackBackground(tick());
+	const timer = setInterval(() => trackBackground(tick()), 60_000);
 	timer.unref();
 	return () => {
 		stopped = true;
