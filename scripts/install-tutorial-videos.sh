@@ -10,8 +10,8 @@ fi
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 destination=${1:-"$script_dir/../static/videos"}
 archive=${2:-}
-version=web-media-1
-sha256=ef46ed35af0dc1d1480394e596da14274a930f7512984042e0829e1d5f7e7303
+version=web-media-2
+sha256=88969ac8cf5530a495ef05656f45f5f6fbb9807ebd0ccdbe918cb8e00f06fdde
 
 if [ -z "$archive" ]; then
 	scratch=$(mktemp -d)

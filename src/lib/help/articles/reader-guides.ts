@@ -607,10 +607,56 @@ export const readerGuides: HelpArticle[] = [
 		]
 	},
 	{
+		id: 'app',
+		topic: 'mobil',
+		path: '/help/mobil/app',
+		title: 'Die App auf iPhone, iPad und Android nutzen',
+		description:
+			'Öffne eine Bibelstelle, wechsle zwischen Werken und finde Notizen zu deinem Kapitel.',
+		icon: 'book-open',
+		audience: 'user',
+		level: 'guide',
+		keywords: [
+			'App',
+			'iOS',
+			'Android',
+			'Smartphone',
+			'Tablet',
+			'Wischen',
+			'Farb-E-Ink',
+			'Boox',
+			'E-Book-Reader'
+		],
+		sections: [
+			{
+				id: 'lesen',
+				episode: 17,
+				title: 'Bibel lesen und Notizen zum Kapitel finden',
+				html: `<ol>
+					<li>Tippe unter <strong>Lesen</strong> oben auf die Stellenangabe. Wähle das Buch und dann das Kapitel, zum Beispiel die Psalmen und 118.</li>
+					<li>Wische im Text seitlich, um zwischen geöffneten Werken zu wechseln. Unter <strong>Tabs</strong> siehst du alle Werke. Wenn du auf der unteren Leiste wischst, wechselst du den Bereich, zum Beispiel von <strong>Lesen</strong> zu <strong>Suchen</strong>.</li>
+					<li>Suche im geöffneten Werk nach einem Wort. Für eine Wortstudie tippe im Bibeltext auf ein Wort mit Strong-Nummer. Beende vorher eine aktive Textauswahl.</li>
+					<li>Melde dich an, öffne <strong>Notizen</strong> und tippe auf das Filtersymbol. Wähle unter <strong>Bibliothek filtern</strong> die Option <strong>Aktuelles Kapitel</strong> und bestätige mit <strong>Anwenden</strong>. Das × neben „Psalm 118“ hebt den Filter wieder auf.</li>
+				</ol>
+				<p>Die App speichert deine Tabs auf diesem Gerät. Über dein Konto kannst du einen <a href="/help/leseplaene#weiterlesen">Leseplan vom Computer fortsetzen</a>.</p>`
+			},
+			{
+				id: 'e-ink',
+				episode: 18,
+				title: 'Auf einem E-Book-Reader mit E-Ink lesen',
+				html: `<ol>
+					<li>Öffne in der Android-App <strong>Mehr → Einstellungen</strong>. Aktiviere unter <strong>Darstellung</strong> den <strong>E-Ink-Modus</strong>. Er erhöht den Kontrast und reduziert Animationen.</li>
+					<li>Wähle passend zu deinem Bildschirm <strong>Schwarzweiß</strong> oder <strong>Farb-E-Ink</strong>. Unter <strong>Textdarstellung</strong> legst du fest, ob du im <strong>Fließtext</strong> liest oder jeder Vers in einer eigenen Zeile beginnt (<strong>Versweise</strong>).</li>
+					<li>Kehre zu <strong>Lesen</strong> zurück. Für größere Schrift öffne <strong>Tabs</strong> und tippe auf <strong>A+</strong>.</li>
+				</ol>`
+			}
+		]
+	},
+	{
 		id: 'auf-smartphone-und-tablet-lesen',
 		topic: 'mobil',
 		path: '/help/mobil/auf-smartphone-und-tablet-lesen',
-		title: 'Auf Smartphone und Tablet weiterstudieren',
+		title: 'Im mobilen Browser weiterstudieren',
 		description:
 			'Nutze die gemeinsame Tab-Leiste, wechsle zwischen Bibel und Lexikon und öffne deine gespeicherten Arbeitsbereiche auf einem weiteren Gerät.',
 		icon: 'maximize',

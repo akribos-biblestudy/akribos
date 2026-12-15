@@ -205,7 +205,6 @@ export const documentGuides: HelpArticle[] = [
 	},
 	{
 		id: 'bibeltexte-verknuepfungen',
-		episode: 9,
 		topic: 'dokumente',
 		path: '/help/dokumente/bibeltexte-verknuepfungen',
 		title: 'Bibeltexte zitieren und eigene Gedanken verknüpfen',
@@ -231,7 +230,7 @@ export const documentGuides: HelpArticle[] = [
 			{
 				id: 'schritte',
 				title: 'Ein Zitat und eine weiterführende Notiz einfügen',
-				html: `<ol><li>Beginne im visuellen Editor einen neuen Absatz.</li><li>Tippe <code>/bibel Joh 1,14</code> und drücke <kbd>Enter</kbd>.</li><li>Akribos fügt den Bibeltext mit Stellenangabe und Übersetzungsbezeichnung als Zitat ein. Ergänze darunter deine Beobachtung.</li><li>Tippe in einem weiteren Absatz <code>@</code> und einige Wörter aus dem Titel einer anderen eigenen Notiz.</li><li>Wähle den passenden Beitrag aus <strong>Eigene Beiträge</strong>. Sein Titel wird als Link eingefügt.</li><li>Öffne <strong>Inhalt und Verknüpfungen → Verknüpfungen</strong>, um die Verbindung nach dem Speichern zu sehen.</li></ol>`,
+				html: `<p>Du liest gerade eine Bibelstelle? Das <a href="/help/dokumente#notizen-im-reader">Video zum Notizbereich</a> zeigt, wie du neben dem Text eine Notiz anlegst und daraus Verse zitierst.</p><ol><li>Beginne im visuellen Editor einen neuen Absatz.</li><li>Tippe <code>/bibel Joh 1,14</code> und drücke <kbd>Enter</kbd>.</li><li>Akribos fügt den Bibeltext mit Stellenangabe und Übersetzungsbezeichnung als Zitat ein. Ergänze darunter deine Beobachtung.</li><li>Tippe in einem weiteren Absatz <code>@</code> und einige Wörter aus dem Titel einer anderen eigenen Notiz.</li><li>Wähle den passenden Beitrag aus <strong>Eigene Beiträge</strong>. Sein Titel wird als Link eingefügt.</li><li>Öffne <strong>Inhalt und Verknüpfungen → Verknüpfungen</strong>, um die Verbindung nach dem Speichern zu sehen.</li></ol>`,
 				screenshot: editorScreenshot
 			},
 			{
@@ -455,7 +454,7 @@ export const documentGuides: HelpArticle[] = [
 			{
 				id: 'verse',
 				title: 'Verse direkt oder beim Lesen hinzufügen',
-				html: `<p>Auf der Sammlungsseite muss die Eingabe eine Versangabe enthalten. <code>Joh 3,16</code> fügt einen Vers hinzu, <code>Joh 3,16-18</code> die drei Verse des Bereichs. Ein bloßes Kapitel wie „Joh 3“ genügt hier nicht. Für eine Passage über mehrere Kapitel ergänze die passenden Versbereiche kapitelweise.</p><p>Beim Lesen öffnest du das Versmenü über die Versnummer und klappst <strong>Stellensammlungen</strong> auf. Wähle eine der bis zu zehn zuletzt bearbeiteten Sammlungen. Für eine neue Sammlung gib im Feld <strong>Neue Stellensammlung</strong> ihren Titel ein und bestätige mit dem Plus-Symbol. Akribos legt die Sammlung an und fügt den ausgewählten Vers hinzu. Bereits enthaltene Verse sind im Menü erkennbar. Für Vers 1 öffnet die große Kapitelzahl das Versmenü.</p><p>Ein Vers erscheint in derselben Sammlung nur einmal. Neue Verse werden hinten ergänzt; ein Versbereich wird in seiner Versreihenfolge eingefügt. Der Titel einer Sammlung ist kein Filter für den Inhalt: Du entscheidest selbst, welche Stellen dazugehören.</p><p>Über die Stellenangabe am Eintrag liest du den Vers <strong>Im Kapitel</strong> und kannst seinen Zusammenhang prüfen. Die Sammlung hält die Referenz fest; der angezeigte Wortlaut richtet sich nach der für diese Ansicht verfügbaren Bibel.</p>`
+				html: `<p>Auf der Sammlungsseite muss die Eingabe eine Versangabe enthalten. <code>Joh 3,16</code> fügt einen Vers hinzu, <code>Joh 3,16-18</code> die drei Verse des Bereichs. Ein bloßes Kapitel wie „Joh 3“ genügt hier nicht. Für eine Passage über mehrere Kapitel ergänze die passenden Versbereiche kapitelweise.</p><p>Beim Lesen öffnest du das Versmenü über die Versnummer und klappst <strong>Stellensammlungen</strong> auf. Wähle eine der bis zu zehn zuletzt bearbeiteten Sammlungen. Für eine neue Sammlung gib im Feld <strong>Neue Stellensammlung</strong> ihren Titel ein und bestätige mit dem Plus-Symbol. Akribos legt die Sammlung an und fügt den ausgewählten Vers hinzu. Ein Haken zeigt, dass der Vers schon in der Sammlung steht. In deiner eigenen Sammlung entfernst du ihn mit einem erneuten Klick. Als Mitglied kannst du nur selbst hinzugefügte Verse entfernen. Für Vers 1 öffnet die große Kapitelzahl das Versmenü.</p><p>Ein Vers erscheint in derselben Sammlung nur einmal. Neue Verse werden hinten ergänzt; ein Versbereich wird in seiner Versreihenfolge eingefügt. Der Titel einer Sammlung ist kein Filter für den Inhalt: Du entscheidest selbst, welche Stellen dazugehören.</p><p>Über die Stellenangabe am Eintrag liest du den Vers <strong>Im Kapitel</strong> und kannst seinen Zusammenhang prüfen. Die Sammlung hält die Referenz fest; der angezeigte Wortlaut richtet sich nach der für diese Ansicht verfügbaren Bibel.</p>`
 			},
 			{
 				id: 'kommentare',
@@ -687,13 +686,14 @@ Hier beginnt meine Notiz.</code></pre><p><code>type: note</code> legt eine Notiz
 			},
 			{
 				id: 'pdf-vorlage',
+				episode: 16,
 				title: 'Die PDF-Vorlage ändern',
 				html: `<p>Öffne <a href="/account?tab=pdfExport">Einstellungen → PDF-Export</a>. Unter <strong>PDF-Vorlage</strong> stehen <strong>Studienausgabe</strong>, <strong>Buchsatz</strong> und <strong>Lesemanuskript</strong> zur Auswahl. Die Studienausgabe ist voreingestellt. Jede Vorschau zeigt die erste Seite. Über <strong>Beispiel-PDF öffnen</strong> kannst du das vollständige Beispiel ansehen. Bestätige deine Auswahl mit <strong>Speichern</strong>, damit sie für deine nächsten PDF-Exporte gilt.</p><p>Dein <strong>Anzeigename</strong> aus dem Profil erscheint in der Fußzeile und in den PDF-Dateieigenschaften. Lass das Feld im Profil leer, wenn du eine PDF ohne Autorenangabe exportieren möchtest.</p>`
 			},
 			{
 				id: 'leselink',
 				title: 'Eine Notiz per Leselink weitergeben',
-				html: `<p>Eine Datei kann jedes angemeldete Konto für seine eigenen Notizen und Ausarbeitungen exportieren. Der im Video gezeigte Akribos-Leselink ist für eigene Notizen von Administratorkonten verfügbar. Er teilt einen Schnappschuss. Spätere Änderungen müssen bei Bedarf mit <strong>Freigabe aktualisieren</strong> übernommen werden.</p>`
+				html: `<p>Mit einem <a href="/help/dokumente#notizen-teilen">Leselink</a> kannst du einen Schnappschuss einer eigenen Notiz weitergeben. Dafür brauchst du ein Konto mit einem Anzeigenamen im Profil. Spätere Änderungen übernimmst du mit <strong>Freigabe aktualisieren</strong>. Lass dabei die Webadresse unverändert, damit der bisherige Link weiter funktioniert. Ausarbeitungen gibst du als Datei weiter.</p>`
 			},
 			{
 				id: 'umfang',
@@ -704,6 +704,7 @@ Hier beginnt meine Notiz.</code></pre><p><code>type: note</code> legt eine Notiz
 	},
 	{
 		id: 'notizen-im-reader',
+		episode: 9,
 		topic: 'dokumente',
 		path: '/help/dokumente/notizen-im-reader',
 		title: 'Beim Bibellesen Notizen und Ausarbeitungen öffnen',

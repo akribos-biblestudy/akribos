@@ -41,5 +41,5 @@ prepare_episode() {
 
 export source_dir staging
 export -f prepare_episode
-seq -w 1 15 | xargs -P 3 -n 1 bash -e -c 'prepare_episode "$1"' bash
+seq -w 1 22 | xargs -P 3 -n 1 bash -e -c 'prepare_episode "$1"' bash
 mv -f -- "$staging"/* "$destination/"

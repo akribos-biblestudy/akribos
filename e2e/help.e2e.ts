@@ -85,6 +85,35 @@ test('all former help fragments lead to readable topic pages', async ({ page }) 
 	).toBeVisible();
 });
 
+test('reading plan help links each step to its video on phones and larger screens', async ({
+	page
+}) => {
+	await page.goto('/help');
+	await page.locator('a#leseplaene').click();
+	await expect(page).toHaveURL('/help/leseplaene');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lesepläne');
+	for (const width of [1440, 390, 320]) {
+		await page.setViewportSize({ width, height: 844 });
+		for (const [section, episode] of [
+			['erstellen', 19],
+			['weiterlesen', 20],
+			['nachholen', 21],
+			['teilen', 22]
+		] as const) {
+			const poster = page.locator(`#${section} form[action="/videos/folge-${episode}.mp4"]`);
+			await expect(poster.getByRole('button', { name: /Video abspielen/ })).toBeVisible();
+			await expect(poster.locator('img')).toHaveAttribute('src', `/videos/folge-${episode}.webp`);
+		}
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width
+		);
+	}
+	await expect(page.locator('.article-content video')).toHaveCount(0);
+	await page.locator('#erstellen a[href="/leseplaene"]').click();
+	await expect(page).toHaveURL('/leseplaene');
+	await expect(page.getByRole('heading', { name: 'Neuen Leseplan erstellen' })).toBeVisible();
+});
+
 test('each topic shows the full guides and their videos without a second page', async ({
 	page
 }) => {

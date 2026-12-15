@@ -183,7 +183,11 @@ Unbekannte oder nicht lesbare Artikel liefern 404.
 `TutorialVideo.svelte` lädt die MP4-Datei erst bei Benutzung und bietet deutsche Untertitel an.
 Docker und die Browser-Tests installieren dieselben Webdateien aus einem versionierten,
 prüfsummengeprüften Archiv. Für [Videoaufbereitung und Medienaktualisierungen](docs/operations.md#container-registry-and-automatic-deployment)
-gilt der dort dokumentierte Ablauf.
+gilt der dort dokumentierte Ablauf. Der Katalog in `src/lib/tutorial-videos.ts` und die
+Folgenzuordnungen der öffentlichen Hilfe müssen dieselben Folgen abdecken. Die native Hilfe
+öffnet einzelne Videoabschnitte über `/help/mobil#app--lesen`, `/help/mobil#app--e-ink`
+sowie `/help/leseplaene` mit `#erstellen`, `#weiterlesen`, `#nachholen` oder `#teilen`.
+Diese Anker beim Überarbeiten der Texte für bereits installierte Apps erhalten.
 
 Bedienfragen und Stichwörter verwenden dasselbe GET-Formular unter `/help?q=…`. Die Suche
 verknüpft die redaktionellen Aufgaben mit dem zugänglichen Hilfekatalog. Pro Artikel erscheint

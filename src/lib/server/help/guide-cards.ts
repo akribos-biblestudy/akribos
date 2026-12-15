@@ -123,6 +123,71 @@ export const guideCards: GuideCard[] = [
 		]
 	},
 	{
+		id: 'leseplan-erstellen',
+		title: 'Einen Leseplan erstellen',
+		keywords: [
+			'Bibelleseplan anlegen',
+			'Lesepläne',
+			'Lesetage wählen',
+			'Johannes in zwei Wochen',
+			'Wochentage festlegen'
+		],
+		steps: [
+			'Öffne im Konto-Menü „Lesepläne“. Falls du schon einen Plan hast, wähle „Neuer Plan“.',
+			'Wähle eine Vorlage oder lege unter „Eigene Auswahl“ die Kapitel fest.',
+			'Gib Lesetage, Beginn und Dauer an. Prüfe die Vorschau und wähle „Plan starten“.'
+		],
+		references: [['leseplaene', 'erstellen']]
+	},
+	{
+		id: 'leseplan-weiterlesen',
+		title: 'Einen Leseplan in der App weiterlesen',
+		keywords: [
+			'Leseplan synchronisieren',
+			'Lesefortschritt abgleichen',
+			'Gastpläne übernehmen',
+			'am Handy fortsetzen'
+		],
+		steps: [
+			'Melde dich im Browser und in der App mit demselben Konto an.',
+			'Öffne in der App „Mehr → Lesepläne“. Wähle bei Bedarf „Jetzt abgleichen“.',
+			'Tippe auf deinen Plan und dann auf „Im Reader lesen“.'
+		],
+		references: [['leseplaene', 'weiterlesen']]
+	},
+	{
+		id: 'leseplan-nachholen',
+		title: 'Einen verpassten Lesetag nachholen',
+		keywords: [
+			'Lesetag verpasst',
+			'Leseverlauf ansehen',
+			'Leseplan pausieren',
+			'Haken zurücknehmen',
+			'Abschnitt wieder als offen markieren'
+		],
+		steps: [
+			'Öffne im Browser „Lesepläne“ und wähle unter „Abschnitte“ die offene Stelle.',
+			'Wähle nach dem Lesen „Gelesen“. Im Verlauf siehst du den Tag, an dem du den Haken gesetzt hast.',
+			'Einen versehentlichen Haken entfernst du im Verlauf mit „Wieder als offen markieren“.'
+		],
+		references: [['leseplaene', 'nachholen']]
+	},
+	{
+		id: 'leseplan-teilen',
+		title: 'Einen Leseplan teilen',
+		keywords: [
+			'Hauskreis gemeinsam lesen',
+			'Vorlage weitergeben',
+			'Leseplan verschicken',
+			'Link zum Plan kopieren'
+		],
+		steps: [
+			'Öffne den Plan im Browser. Wähle unter „Plan verwalten“ die Aktion „Plan teilen“.',
+			'Wähle „Link kopieren“ und gib die Vorlage weiter. Jeder startet einen eigenen Plan. Dein Fortschritt bleibt privat.'
+		],
+		references: [['leseplaene', 'teilen']]
+	},
+	{
 		id: 'arbeitsbereich',
 		title: 'Die aktuelle Ansicht als Arbeitsbereich speichern',
 		keywords: [

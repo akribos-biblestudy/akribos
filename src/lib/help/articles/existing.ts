@@ -1,5 +1,6 @@
 // Topic entry points retain the URLs and anchors of the original help.
 import type { HelpArticle } from '../types';
+import { readingPlans } from './reading-plans';
 
 export const existingArticles: HelpArticle[] = [
 	{
@@ -22,7 +23,7 @@ export const existingArticles: HelpArticle[] = [
 			{
 				id: 'dein-naechster-schritt',
 				title: 'Womit möchtest du weitermachen?',
-				html: '<p>Beginne mit <a href="/help/bibelstellen#finden-und-weiterlesen">Stellenwahl und Weiterlesen</a>, wenn du dich im Reader orientieren möchtest. Die Anleitung <a href="/help/reader#arbeitsbereich-einrichten">Einen Arbeitsbereich einrichten</a> begleitet dich beim Zusammenstellen deiner Werke. Für eine konkrete Frage findest du hier <a href="/help/suchen#woerter-und-strong-finden">die Suche</a>, <a href="/help/strong#wortstudie-durchfuehren">Wortstudien</a> und <a href="/help/dokumente#notizen-organisieren">persönliche Notizen</a>.</p>'
+				html: '<p>Beginne mit <a href="/help/bibelstellen#finden-und-weiterlesen">Stellenwahl und Weiterlesen</a>, wenn du dich im Reader orientieren möchtest. Mit einem <a href="/help/leseplaene">Leseplan</a> verteilst du ein Buch auf deine Lesetage. Die Anleitung <a href="/help/reader#arbeitsbereich-einrichten">Einen Arbeitsbereich einrichten</a> begleitet dich beim Zusammenstellen deiner Werke. Für eine konkrete Frage findest du hier <a href="/help/suchen#woerter-und-strong-finden">die Suche</a>, <a href="/help/strong#wortstudie-durchfuehren">Wortstudien</a> und <a href="/help/dokumente#notizen-organisieren">persönliche Notizen</a>.</p>'
 			},
 			{
 				id: 'produkt-tour',
@@ -90,6 +91,7 @@ export const existingArticles: HelpArticle[] = [
 			}
 		]
 	},
+	readingPlans,
 	{
 		id: 'strong',
 		topic: 'strong',
@@ -194,7 +196,8 @@ export const existingArticles: HelpArticle[] = [
 		topic: 'mobil',
 		path: '/help/mobil',
 		title: 'Mobil & Tastatur',
-		description: 'Unterwegs lesen und Akribos ohne Maus bedienen.',
+		description:
+			'In der App oder im mobilen Browser lesen, E-Ink einstellen und die Tastatur nutzen.',
 		icon: 'maximize',
 		audience: 'user',
 		keywords: ['Smartphone', 'Tablet', 'Handy', 'Tastaturkürzel', 'Barrierefreiheit'],
