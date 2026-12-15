@@ -263,3 +263,69 @@ test('only the latest release or notice is unread across the web and native hist
 		await client.end();
 	}
 });
+
+test('native news follow the installed version on each device, including the first bootstrap', async ({
+	page
+}) => {
+	const { db, client } = createDb(
+		process.env.E2E_DATABASE_URL ??
+			testDatabaseUrl(
+				process.env.DATABASE_URL ?? 'postgres://strongs:strongs@localhost:5432/strongs'
+			)
+	);
+	const email = `news-${randomUUID()}@example.invalid`;
+	const releases = ['0.9.0', '0.9.1', '1.0.0', '1.0.1', '1.0.2'].map((version, index) => ({
+		id: randomUUID(),
+		releaseKey: 'app:' + randomUUID(),
+		releaseRepo: 'app' as const,
+		releaseTag: 'v' + version,
+		publishedAt: new Date(Date.now() + index * 1000),
+		title: 'App ' + version,
+		body: 'Änderungen in ' + version
+	}));
+	const [legacy, before, , current, next] = releases;
+	const headers = { 'x-akribos-app': '1', 'x-akribos-reader-mode': 'local' };
+	const device = (version: string) => ({ ...headers, 'x-akribos-installed-version': version });
+	const bootstrap = async (headers: Record<string, string>) =>
+		(await (await page.request.get('/api/app/bootstrap', { headers })).json()).data.unreadNews;
+	try {
+		await db.insert(users).values({ email, emailVerifiedAt: new Date() });
+		await db.insert(newsPosts).values(releases);
+		await testUserSession(page.context(), email);
+		expect(await bootstrap(headers)).toMatchObject({ id: legacy!.id });
+		expect(await bootstrap(device('1.0.1-preview'))).toMatchObject({ id: legacy!.id });
+		expect(await bootstrap(device('0.9.1'))).toMatchObject({ id: before!.id });
+		const installed = device('1.0.1');
+		const response = await page.request.get('/api/app/page', {
+			headers: installed,
+			params: { path: '/news?entry=' + next!.id }
+		});
+		const { data } = await response.json();
+		expect(data.unreadNews).toMatchObject({ id: current!.id });
+		expect(data.entries.map((entry: { id: string }) => entry.id)).toEqual(
+			releases
+				.slice(0, 4)
+				.reverse()
+				.map(({ id }) => id)
+		);
+		for (const post of [next!, current!]) {
+			const action = await page.request.post('/api/app/action?path=%2Fnews&action=read', {
+				headers: installed,
+				data: { fields: { id: post.id } }
+			});
+			expect(await action.json()).toMatchObject({ type: 'success', data: { ok: true } });
+		}
+		expect(await bootstrap(installed)).toBeNull();
+		expect(await bootstrap(device('1.0.2'))).toMatchObject({ id: next!.id });
+		expect(await bootstrap(device('0.9.1'))).toMatchObject({ id: before!.id });
+	} finally {
+		await db.delete(newsPosts).where(
+			inArray(
+				newsPosts.id,
+				releases.map(({ id }) => id)
+			)
+		);
+		await db.delete(users).where(eq(users.email, email));
+		await client.end();
+	}
+});

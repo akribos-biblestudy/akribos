@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getDb } from '$lib/server/db';
 import { isUuid } from '$lib/server/documents/application';
+import { newsAppVersion } from '$lib/server/news/app-version';
 import { markNewsRead, newsPage, requestedPage, setSubscription } from '$lib/server/news/posts';
 
 function userId(locals: App.Locals) {
@@ -17,7 +18,8 @@ export async function load({ locals, url, request }) {
 		getDb(),
 		user,
 		requestedPage(url.searchParams.get('page')),
-		isUuid(entry) ? entry : null
+		isUuid(entry) ? entry : null,
+		newsAppVersion(request)
 	);
 }
 
@@ -26,7 +28,7 @@ export const actions = {
 		const user = userId(locals);
 		const id = (await request.formData()).get('id');
 		if (!isUuid(id)) return fail(400, { error: 'Ungültiger Beitrag.' });
-		await markNewsRead(getDb(), user, id);
+		await markNewsRead(getDb(), user, id, newsAppVersion(request));
 		return { ok: true };
 	},
 	subscription: async ({ locals, request }) => {

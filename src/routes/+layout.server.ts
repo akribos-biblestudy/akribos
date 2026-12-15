@@ -1,4 +1,5 @@
 import { version as packageVersion } from '../../package.json';
+import { newsAppVersion } from '$lib/server/news/app-version';
 import { latestWebReleaseTag, newestUnread } from '$lib/server/news/posts';
 import { getDb } from '$lib/server/db';
 import { listSavedReaderWorkspaces } from '$lib/server/repositories/saved-reader-workspaces';
@@ -21,7 +22,7 @@ import type { ReadableResource } from '$lib/server/repositories/resources';
  *
  * The layout and the Reader page share one workspace lookup and run concurrently.
  */
-export async function load({ cookies, locals, url }) {
+export async function load({ cookies, locals, url, request }) {
 	// The embedded editor has no Reader. In particular, do not resolve a saved
 	// workspace here: even a GET could otherwise initialize the browser layout.
 	if (isAppEditorPath(url.pathname)) {
@@ -69,7 +70,7 @@ export async function load({ cookies, locals, url }) {
 
 	const bibles = readerResources.filter((resource) => resource.kind === 'bible');
 	const [unreadNews, webTag, savedWorkspaces] = await Promise.all([
-		locals.user ? newestUnread(db, locals.user.id) : null,
+		locals.user ? newestUnread(db, locals.user.id, newsAppVersion(request)) : null,
 		latestWebReleaseTag(db),
 		locals.user && !locals.localReader
 			? listSavedReaderWorkspaces(db, locals.user.id, locals.sessionId!, context.selection)
