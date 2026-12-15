@@ -51,10 +51,12 @@ To play the tutorial videos in the local preview, install the same archive the p
 sh scripts/install-tutorial-videos.sh
 ```
 
-To preview changes to the videos, generate new web copies using FFmpeg and a checkout of
-`akribos-videos` with hydrated Git LFS files:
+To preview video changes, render the episodes in the adjacent `akribos-videos` checkout first.
+Follow its README for the required fonts and editors. The finished videos stay outside Git.
+Then generate the web copies using FFmpeg:
 
 ```sh
+(cd ../akribos-videos && python3 scripts/render.py --mp4-only)
 bash scripts/prepare-tutorial-videos.sh ../akribos-videos
 ```
 

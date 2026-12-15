@@ -234,6 +234,18 @@ describe('app page and action protocol', () => {
 		expect(guide.data.headings).toHaveLength(guide.data.article.sections.length);
 	});
 
+	it('returns reading plan videos and anchors through the native help endpoints', async () => {
+		const index = await (await appPage(event('/help?q=Lesetag+verpasst'), realRoutes)).json();
+		expect(index.data.results[0].href).toBe('/help/leseplaene#nachholen');
+		const topic = await (await appPage(event('/help/leseplaene'), realRoutes)).json();
+		expect(topic.data.article.sections).toMatchObject([
+			{ id: 'erstellen', episode: 19 },
+			{ id: 'weiterlesen', episode: 20 },
+			{ id: 'nachholen', episode: 21 },
+			{ id: 'teilen', episode: 22 }
+		]);
+	});
+
 	it('preserves source URL, route, params, inherited layout and browser-tab context', async () => {
 		const result = await appPage(
 			event(`/notes/${id}?returnTo=%2Fnotes`),

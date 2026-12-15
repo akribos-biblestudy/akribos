@@ -7,6 +7,7 @@ import { loadHelpTopic, redirectHelpGuide } from './load-topic';
 import { helpAnchor } from './links';
 import { tasks } from '../../../scripts/help/corpus';
 import { guideCards } from '$lib/server/help/guide-cards';
+import { tutorialVideos } from '$lib/tutorial-videos';
 
 describe('help search', () => {
 	it('finds German words with umlauts or keyboard transliterations', () => {
@@ -81,6 +82,17 @@ describe('editorial help search', () => {
 			expect(excerpt).not.toContain('<');
 			expect(excerpt.length).toBeLessThanOrEqual(240);
 		}
+	});
+
+	it.each([
+		['Wie erstelle ich einen Leseplan?', 'erstellen', 19],
+		['Wie kann ich meinen Leseplan am Handy weiterlesen?', 'weiterlesen', 20],
+		['Ich habe einen Lesetag verpasst.', 'nachholen', 21],
+		['Kann ich meinen Leseplan mit dem Hauskreis teilen?', 'teilen', 22]
+	] as const)('links %s to the matching reading plan lesson', (question, id, episode) => {
+		const topic = getHelpArticle('/help/leseplaene');
+		expect(topic?.sections.find((section) => section.id === id)?.episode).toBe(episode);
+		expect(helpIndexData(question, null).results[0]?.href).toBe(`/help/leseplaene#${id}`);
 	});
 
 	it('keeps literal matches, their order and original section links for keywords', () => {
@@ -253,6 +265,18 @@ describe('help catalog and routes', () => {
 		}
 	});
 
+	it.each([
+		['/help/mobil/app', 'lesen', 'app--lesen', 17],
+		['/help/mobil/app', 'e-ink', 'app--e-ink', 18]
+	] as const)(
+		'keeps the public video target for %s#%s available to installed apps',
+		(path, id, anchor, episode) => {
+			const article = getHelpArticle(path)!;
+			expect(helpAnchor(article, id)).toBe(anchor);
+			expect(article.sections.find((section) => section.id === id)?.episode).toBe(episode);
+		}
+	);
+
 	it('places each finished episode in at least one public help topic or guide', () => {
 		const episodes = new Set(
 			helpArticles
@@ -263,9 +287,9 @@ describe('help catalog and routes', () => {
 				])
 				.filter((episode) => episode != null)
 		);
-		expect(Array.from(episodes).sort((a, b) => a - b)).toEqual(
-			Array.from({ length: 15 }, (_, i) => i + 1)
-		);
+		const catalog = Object.keys(tutorialVideos).map(Number);
+		expect(catalog).toEqual(Array.from({ length: 22 }, (_, i) => i + 1));
+		expect(Array.from(episodes).sort((a, b) => a - b)).toEqual(catalog);
 	});
 
 	it('references actual WebP screenshots with useful alternatives and dimensions', () => {
