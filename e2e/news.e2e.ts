@@ -252,7 +252,11 @@ test('only the latest release or notice is unread across the web and native hist
 		});
 		const { data } = await native.json();
 		expect(data.unreadNews).toBeNull();
-		expect(data.entries).toHaveLength(20);
+		expect(data.entries).toHaveLength(19);
+		expect(data.pageCount).toBe(1);
+		expect(
+			data.entries.every((entry: { releaseRepo: string | null }) => entry.releaseRepo === null)
+		).toBe(true);
 		expect(data.entries.every((entry: { read: boolean }) => entry.read)).toBe(true);
 	} finally {
 		await guest.close();
@@ -284,13 +288,22 @@ test('native news follow the installed version on each device, including the fir
 		body: 'Änderungen in ' + version
 	}));
 	const [legacy, before, , current, next] = releases;
+	const web = {
+		id: randomUUID(),
+		releaseKey: 'web:' + randomUUID(),
+		releaseRepo: 'web' as const,
+		releaseTag: 'v0.1.0',
+		publishedAt: new Date(Date.now() + 10_000),
+		title: 'Website',
+		body: 'Nur für den Browser'
+	};
 	const headers = { 'x-akribos-app': '1', 'x-akribos-reader-mode': 'local' };
 	const device = (version: string) => ({ ...headers, 'x-akribos-installed-version': version });
 	const bootstrap = async (headers: Record<string, string>) =>
 		(await (await page.request.get('/api/app/bootstrap', { headers })).json()).data.unreadNews;
 	try {
 		await db.insert(users).values({ email, emailVerifiedAt: new Date() });
-		await db.insert(newsPosts).values(releases);
+		await db.insert(newsPosts).values([...releases, web]);
 		await testUserSession(page.context(), email);
 		expect(await bootstrap(headers)).toMatchObject({ id: legacy!.id });
 		expect(await bootstrap(device('1.0.1-preview'))).toMatchObject({ id: legacy!.id });
@@ -298,7 +311,7 @@ test('native news follow the installed version on each device, including the fir
 		const installed = device('1.0.1');
 		const response = await page.request.get('/api/app/page', {
 			headers: installed,
-			params: { path: '/news?entry=' + next!.id }
+			params: { path: '/news?entry=' + web.id }
 		});
 		const { data } = await response.json();
 		expect(data.unreadNews).toMatchObject({ id: current!.id });
@@ -308,7 +321,7 @@ test('native news follow the installed version on each device, including the fir
 				.reverse()
 				.map(({ id }) => id)
 		);
-		for (const post of [next!, current!]) {
+		for (const post of [web, next!, current!]) {
 			const action = await page.request.post('/api/app/action?path=%2Fnews&action=read', {
 				headers: installed,
 				data: { fields: { id: post.id } }
@@ -319,12 +332,9 @@ test('native news follow the installed version on each device, including the fir
 		expect(await bootstrap(device('1.0.2'))).toMatchObject({ id: next!.id });
 		expect(await bootstrap(device('0.9.1'))).toMatchObject({ id: before!.id });
 	} finally {
-		await db.delete(newsPosts).where(
-			inArray(
-				newsPosts.id,
-				releases.map(({ id }) => id)
-			)
-		);
+		await db
+			.delete(newsPosts)
+			.where(inArray(newsPosts.id, [web.id, ...releases.map(({ id }) => id)]));
 		await db.delete(users).where(eq(users.email, email));
 		await client.end();
 	}

@@ -258,24 +258,27 @@ it('limits the native badge, history and receipts to installed app releases', as
 	}));
 	const current = releases[1]!;
 	const future = releases[4]!;
+	const web = randomUUID();
 	await db.insert(newsPosts).values([
 		{ id: randomUUID(), title: 'Video', body: 'Text', publishedAt: new Date('2026-01-01') },
 		{
-			id: randomUUID(),
+			id: web,
 			title: 'Web',
 			body: 'Text',
 			releaseKey: 'web:1',
 			releaseRepo: 'web',
 			releaseTag: 'v2.0.2',
-			publishedAt: new Date('2026-02-01')
+			publishedAt: new Date('2026-04-01')
 		},
 		...releases
 	]);
 
 	expect((await newestUnread(db, user, installed))?.id).toBe(current.id);
 	const page = await newsPage(db, user, 1, future.id, installed);
-	expect(page.entries.map((entry) => entry.title)).toEqual(['v0.9.1', 'v0.9.0', 'Web', 'Video']);
-	expect(page.entries.map((entry) => entry.read)).toEqual([false, true, true, true]);
+	expect(page.entries.map((entry) => entry.title)).toEqual(['v0.9.1', 'v0.9.0', 'Video']);
+	expect(page.entries.map((entry) => entry.read)).toEqual([false, true, true]);
+	await markNewsRead(db, user, web, installed);
+	expect((await newestUnread(db, user))?.id).toBe(web);
 	await markNewsRead(db, user, future.id, installed);
 	await markNewsRead(db, user, current.id, installed);
 	expect(await db.select().from(newsReads)).toEqual([{ userId: user, postId: current.id }]);
@@ -298,11 +301,11 @@ it('excludes newer app releases before counting pages and locating linked entrie
 	}));
 	const hidden = Array.from({ length: 20 }, (_, i) => ({
 		id: randomUUID(),
-		title: 'App',
+		title: 'Release',
 		body: 'Text',
-		releaseKey: 'app:' + i,
-		releaseRepo: 'app' as const,
-		releaseTag: 'v1.0.' + i,
+		releaseKey: (i % 2 ? 'app:' : 'web:') + i,
+		releaseRepo: i % 2 ? ('app' as const) : ('web' as const),
+		releaseTag: i % 2 ? 'v1.0.' + i : 'v0.1.0',
 		publishedAt: new Date('2026-02-01')
 	}));
 	await db.insert(newsPosts).values([...visible, ...hidden]);

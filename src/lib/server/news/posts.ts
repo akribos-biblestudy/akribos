@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { newsPosts, newsReads, newsletterSubscriptions, users } from '../db/schema.ts';
 import { appReleasePattern, type AppVersion } from './app-version.ts';
@@ -37,9 +37,14 @@ function visibleNews(installed?: AppVersion) {
 	const [major, minor, patch] = installed;
 	return and(
 		visiblePost,
-		sql`(${newsPosts.releaseRepo} is distinct from 'app'
-			or regexp_match(${newsPosts.releaseTag}, ${appReleasePattern})::int[]
-				<= array[${major}, ${minor}, ${patch}]::int[])`
+		or(
+			isNull(newsPosts.releaseRepo),
+			and(
+				eq(newsPosts.releaseRepo, 'app'),
+				sql`regexp_match(${newsPosts.releaseTag}, ${appReleasePattern})::int[]
+					<= array[${major}, ${minor}, ${patch}]::int[]`
+			)
+		)
 	);
 }
 

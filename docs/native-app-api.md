@@ -348,13 +348,13 @@ Der Server vergleicht die drei Zahlen pro Anfrage. Bei installierter 1.0.1 ersch
 sie ungültig, sehen native Clients App-Hinweise bis 0.9.0, der ersten Version mit Neuigkeiten.
 Für App-Releases ohne auswertbaren Tag bleibt die Anzeige auf das Web beschränkt.
 Der Filter gilt auch für den roten Punkt, die Seitenzahl, Direktlinks und die Aktion `read`.
-Web-Releases, redaktionelle Hinweise und die gesamte Historie im Browser bleiben unverändert.
+Die App zeigt nur passende App-Releases und redaktionelle Hinweise. Web-Releases sind
+auch bei fehlender Versionsangabe ausgeschlossen. Der Browser behält die gesamte Historie.
 
 Bootstrap und Layout liefern `unreadNews` mit `id` und `title` des neuesten sichtbaren Beitrags,
 solange das Konto ihn noch nicht bestätigt hat. Sonst ist `unreadNews` gleich `null`.
 Nur der erste Beitrag auf Seite 1 kann `read: false` haben. Alle älteren Beiträge liefern
-`read: true`, auch ohne eigene Lesebestätigung. Web-Releases, App-Releases und redaktionelle
-Hinweise bilden eine gemeinsame Historie. Der Navigationseintrag `news` steht angemeldeten Konten zur Verfügung.
+`read: true`, auch ohne eigene Lesebestätigung. Der Lesestatus sichtbarer Beiträge gilt geräteübergreifend. Der Navigationseintrag `news` steht angemeldeten Konten zur Verfügung.
 Die App-Seite `/news` liefert `entries` in absteigender Veröffentlichungsreihenfolge
 (`id`, `title`, `body` als Text, `publishedAt` als ISO-Zeit, `read`, `releaseRepo`, `releaseTag`), `newsletterSubscribed`
 sowie `pageNumber` und `pageCount`. `?page=N` öffnet eine Seite mit bis zu 20 Beiträgen,
