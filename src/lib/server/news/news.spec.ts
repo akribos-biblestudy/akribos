@@ -235,6 +235,88 @@ it('keeps guest history, subscription, release versions and newsletter campaigns
 	expect(await newestUnread(db, user)).toBeNull();
 });
 
+it('limits the native badge, history and receipts to installed app releases', async () => {
+	const user = randomUUID();
+	const installed = [0, 9, 1];
+	const tags = [
+		'v0.9.0',
+		'v0.9.1',
+		'v0.9.2',
+		'v0.10.0',
+		'v1.0.0',
+		'invalid',
+		'v0.0.99999999999999999999'
+	];
+	const releases = tags.map((releaseTag, i) => ({
+		id: randomUUID(),
+		title: releaseTag,
+		body: 'Text',
+		releaseKey: 'app:' + i,
+		releaseRepo: 'app' as const,
+		releaseTag,
+		publishedAt: new Date(Date.UTC(2026, 2, i + 1))
+	}));
+	const current = releases[1]!;
+	const future = releases[4]!;
+	await db.insert(newsPosts).values([
+		{ id: randomUUID(), title: 'Video', body: 'Text', publishedAt: new Date('2026-01-01') },
+		{
+			id: randomUUID(),
+			title: 'Web',
+			body: 'Text',
+			releaseKey: 'web:1',
+			releaseRepo: 'web',
+			releaseTag: 'v2.0.2',
+			publishedAt: new Date('2026-02-01')
+		},
+		...releases
+	]);
+
+	expect((await newestUnread(db, user, installed))?.id).toBe(current.id);
+	const page = await newsPage(db, user, 1, future.id, installed);
+	expect(page.entries.map((entry) => entry.title)).toEqual(['v0.9.1', 'v0.9.0', 'Web', 'Video']);
+	expect(page.entries.map((entry) => entry.read)).toEqual([false, true, true, true]);
+	await markNewsRead(db, user, future.id, installed);
+	await markNewsRead(db, user, current.id, installed);
+	expect(await db.select().from(newsReads)).toEqual([{ userId: user, postId: current.id }]);
+	expect(await newestUnread(db, user, installed)).toBeNull();
+	expect((await newestUnread(db, user, [0, 10, 0]))?.title).toBe('v0.10.0');
+	expect((await newestUnread(db, user, [1, 0, 0]))?.id).toBe(future.id);
+	await markNewsRead(db, user, future.id);
+	expect(await newestUnread(db, user, [1, 0, 0])).toBeNull();
+	expect((await newsPage(db, user, 1, null)).entries).toHaveLength(tags.length + 2);
+});
+
+it('excludes newer app releases before counting pages and locating linked entries', async () => {
+	const user = randomUUID();
+	const installed = [0, 9, 1];
+	const visible = Array.from({ length: 21 }, (_, i) => ({
+		id: randomUUID(),
+		title: 'Hinweis ' + i,
+		body: 'Text',
+		publishedAt: new Date(Date.UTC(2026, 0, 21 - i))
+	}));
+	const hidden = Array.from({ length: 20 }, (_, i) => ({
+		id: randomUUID(),
+		title: 'App',
+		body: 'Text',
+		releaseKey: 'app:' + i,
+		releaseRepo: 'app' as const,
+		releaseTag: 'v1.0.' + i,
+		publishedAt: new Date('2026-02-01')
+	}));
+	await db.insert(newsPosts).values([...visible, ...hidden]);
+	const linked = visible[19]!.id;
+	const first = await newsPage(db, user, 2, linked, installed);
+	expect(first).toMatchObject({ pageCount: 2, pageNumber: 1 });
+	expect(first.entries.at(-1)?.id).toBe(linked);
+	expect((await newestUnread(db, user, installed))?.id).toBe(visible[0]!.id);
+	const second = await newsPage(db, user, 2, hidden[0]!.id, installed);
+	expect(second.pageNumber).toBe(2);
+	expect(second.entries).toMatchObject([{ id: visible[20]!.id, read: true }]);
+	expect(await newsPage(db, user, 1, linked)).toMatchObject({ pageCount: 3, pageNumber: 2 });
+});
+
 it('counts and ranks only visible releases for a public archive link', async () => {
 	const linked = randomUUID();
 	await db.insert(newsPosts).values([
