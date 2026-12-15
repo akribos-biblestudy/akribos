@@ -409,7 +409,8 @@ Die native App übermittelt ab 1.0.1 je Anfrage `x-akribos-installed-version` (X
 Vor Sortierung, Seitenzählung, Direkteinstieg, Ungelesen-Hinweis und Lesebestätigung
 filtert `visibleNews` App-Releases anhand dieser Obergrenze. Ohne gültige Version gilt
 in der App 0.9.0 als erste Version mit Neuigkeiten. Der Browser behält das gesamte Archiv.
-Web-Releases und redaktionelle Hinweise bleiben von der Versionsgrenze unberührt.
+Die native Historie enthält nur redaktionelle Hinweise und passende App-Releases.
+Web-Releases bleiben in der App auch bei alten Clients, im Ungelesen-Hinweis und bei `read` ausgeschlossen.
 Die Grenze gilt pro Anfrage und wird nie am Konto gespeichert. Sie erteilt keine Rechte.
 Erst nach der Auswahl des neuesten sichtbaren Beitrags die Lesebestätigung prüfen. Das Archiv liefert auch für bestehende Konten
 `read: true`, ohne alte Lesebestätigungen anzulegen oder zu löschen. Nur ein expliziter POST
