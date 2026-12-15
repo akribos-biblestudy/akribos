@@ -1,6 +1,7 @@
 import { and, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { newsPosts, newsReads, newsletterSubscriptions, users } from '../db/schema.ts';
+import { appReleasePattern, type AppVersion } from './app-version.ts';
 
 const NEWS_PAGE_SIZE = 20;
 const publicationOrder = [desc(newsPosts.publishedAt), desc(newsPosts.id)];
@@ -29,14 +30,27 @@ export async function latestWebReleaseTag(db: Database) {
 	return post?.tag ?? null;
 }
 
-export async function newestUnread(db: Database, userId: string) {
+// Limit the input before picking the latest post, ranking links or paginating.
+// Unparseable app tags give NULL and are excluded. Editorial posts have no repo.
+function visibleNews(installed?: AppVersion) {
+	if (!installed) return visiblePost;
+	const [major, minor, patch] = installed;
+	return and(
+		visiblePost,
+		sql`(${newsPosts.releaseRepo} is distinct from 'app'
+			or regexp_match(${newsPosts.releaseTag}, ${appReleasePattern})::int[]
+				<= array[${major}, ${minor}, ${patch}]::int[])`
+	);
+}
+
+export async function newestUnread(db: Database, userId: string, installed?: AppVersion) {
 	// Choose the latest visible publication first. Filtering out receipts in SQL would
 	// promote an older post after the reader acknowledged the latest one.
 	const [post] = await db
 		.select({ id: newsPosts.id, title: newsPosts.title, read: hasReceipt })
 		.from(newsPosts)
 		.leftJoin(newsReads, readBy(userId))
-		.where(visiblePost)
+		.where(visibleNews(installed))
 		.orderBy(...publicationOrder)
 		.limit(1);
 	return post && !post.read ? { id: post.id, title: post.title } : null;
@@ -46,9 +60,13 @@ export async function newsPage(
 	db: Database,
 	userId: string | null,
 	page: number,
-	entry: string | null
+	entry: string | null,
+	installed?: AppVersion
 ) {
-	const visible = userId ? visiblePost : and(visiblePost, isNotNull(newsPosts.releaseRepo));
+	const visible = and(
+		visibleNews(installed),
+		userId ? undefined : isNotNull(newsPosts.releaseRepo)
+	);
 	// Resolve a linked entry and its surrounding page against the same snapshot.
 	return db.transaction(
 		async (tx) => {
@@ -102,11 +120,16 @@ export async function newsPage(
 	);
 }
 
-export async function markNewsRead(db: Database, userId: string, postId: string) {
+export async function markNewsRead(
+	db: Database,
+	userId: string,
+	postId: string,
+	installed?: AppVersion
+) {
 	// Only acknowledge the displayed ID. A release arriving between GET and POST stays unread.
 	await db.execute(sql`
 		insert into news_reads (post_id, user_id)
-		select id, ${userId} from news_posts where ${visiblePost} and id = ${postId}
+		select id, ${userId} from news_posts where ${visibleNews(installed)} and id = ${postId}
 		on conflict do nothing
 	`);
 }

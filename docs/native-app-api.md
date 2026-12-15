@@ -338,6 +338,18 @@ Diese eigenen Endpunkte sind opt-in und verändern die Version-1-Antworten nicht
 
 ## Neuigkeiten
 
+Seit App 1.0.1 enthält jede native Anfrage für Bootstrap, Seiten und Aktionen
+`x-akribos-installed-version` mit der installierten Version im Format `X.Y.Z`, ohne Buildnummer.
+`x-akribos-app: 1` und der Antwortheader `x-akribos-app-version: 1` bezeichnen weiterhin
+die Protokollversion. Die Versionsangabe dient nur der Darstellung und gewährt keine Rechte.
+
+Der Server vergleicht die drei Zahlen pro Anfrage. Bei installierter 1.0.1 erscheint etwa
+`v1.0.1`, während `v1.0.2` erst nach einem Update sichtbar wird. Fehlt die Version oder ist
+sie ungültig, sehen native Clients App-Hinweise bis 0.9.0, der ersten Version mit Neuigkeiten.
+Für App-Releases ohne auswertbaren Tag bleibt die Anzeige auf das Web beschränkt.
+Der Filter gilt auch für den roten Punkt, die Seitenzahl, Direktlinks und die Aktion `read`.
+Web-Releases, redaktionelle Hinweise und die gesamte Historie im Browser bleiben unverändert.
+
 Bootstrap und Layout liefern `unreadNews` mit `id` und `title` des neuesten sichtbaren Beitrags,
 solange das Konto ihn noch nicht bestätigt hat. Sonst ist `unreadNews` gleich `null`.
 Nur der erste Beitrag auf Seite 1 kann `read: false` haben. Alle älteren Beiträge liefern

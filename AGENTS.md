@@ -405,7 +405,13 @@ Die Änderungshistorie unter `/news` zeigt Gästen im Browser veröffentlichte G
 Das Konto ergänzt redaktionelle Hinweise und teilt den expliziten Lesestatus zwischen Web und App.
 Nur der erste sichtbare Eintrag der gemeinsamen Historie kann ungelesen sein. Maßgeblich sind
 `published_at DESC, id DESC` über alle Seiten, Web- und App-Releases sowie manuelle Beiträge.
-Erst nach dieser Auswahl die Lesebestätigung prüfen. Das Archiv liefert auch für bestehende Konten
+Die native App übermittelt ab 1.0.1 je Anfrage `x-akribos-installed-version` (X.Y.Z).
+Vor Sortierung, Seitenzählung, Direkteinstieg, Ungelesen-Hinweis und Lesebestätigung
+filtert `visibleNews` App-Releases anhand dieser Obergrenze. Ohne gültige Version gilt
+in der App 0.9.0 als erste Version mit Neuigkeiten. Der Browser behält das gesamte Archiv.
+Web-Releases und redaktionelle Hinweise bleiben von der Versionsgrenze unberührt.
+Die Grenze gilt pro Anfrage und wird nie am Konto gespeichert. Sie erteilt keine Rechte.
+Erst nach der Auswahl des neuesten sichtbaren Beitrags die Lesebestätigung prüfen. Das Archiv liefert auch für bestehende Konten
 `read: true`, ohne alte Lesebestätigungen anzulegen oder zu löschen. Nur ein expliziter POST
 bestätigt genau die angezeigte ID. Zwischenzeitlich veröffentlichte Einträge bleiben ungelesen.
 Beim Abgleich in `src/lib/server/news/releases.ts` bleibt die Identität je Repository und

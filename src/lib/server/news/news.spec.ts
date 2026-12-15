@@ -237,7 +237,7 @@ it('keeps guest history, subscription, release versions and newsletter campaigns
 
 it('limits the native badge, history and receipts to installed app releases', async () => {
 	const user = randomUUID();
-	const installed = [0, 9, 1];
+	const installed = [0, 9, 1] as const;
 	const tags = [
 		'v0.9.0',
 		'v0.9.1',
@@ -289,7 +289,7 @@ it('limits the native badge, history and receipts to installed app releases', as
 
 it('excludes newer app releases before counting pages and locating linked entries', async () => {
 	const user = randomUUID();
-	const installed = [0, 9, 1];
+	const installed = [0, 9, 1] as const;
 	const visible = Array.from({ length: 21 }, (_, i) => ({
 		id: randomUUID(),
 		title: 'Hinweis ' + i,
